@@ -1,6 +1,6 @@
 // Progress Not Perfection — offline app-shell cache.
 // Bump VERSION with every release so phones pick up the latest index.html.
-const VERSION = "pnp-v4";
+const VERSION = "pnp-v5";
 const SHELL = [
   "./",
   "./index.html",

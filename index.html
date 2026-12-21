@@ -58,7 +58,7 @@ textarea,input[type=text]{font-family:-apple-system,'Helvetica Neue',sans-serif}
 .exm{font-size:10px;color:#555;margin-top:2px}
 .vbadge{font-size:10px;color:#F0EDE5;font-weight:700;text-align:right;white-space:nowrap;line-height:1.4}
 .pr-badge{display:inline-block;background:#F0EDE5;color:#000;font-size:8px;font-weight:800;letter-spacing:1px;padding:2px 6px;border-radius:4px;margin-left:6px;vertical-align:middle}
-.sg{display:grid;grid-template-columns:24px 1fr 1fr 50px;gap:6px;align-items:center;margin-bottom:6px}
+.sg{display:grid;grid-template-columns:24px 1fr 1fr 66px;gap:6px;align-items:center;margin-bottom:6px}
 .cl{font-size:9px;color:#444;text-transform:uppercase;letter-spacing:1px}
 .sn{width:22px;height:22px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;border:1px solid #252525;background:#1a1a1a;color:#444}
 .sn.filled{background:#F0EDE522;border-color:#F0EDE5;color:#F0EDE5}
@@ -83,6 +83,15 @@ textarea,input[type=text]{font-family:-apple-system,'Helvetica Neue',sans-serif}
 .wtimer-btn{padding:6px 14px;border-radius:8px;border:none;font-size:11px;font-weight:800;cursor:pointer}
 .wtimer-btn.start{background:#F0EDE5;color:#000}
 .wtimer-btn.stop{background:#f87171;color:#000}
+.restrow{display:flex;align-items:center;gap:6px;margin:-2px 16px 6px;flex-wrap:wrap}
+.restrow .wtimer-label{margin-right:4px}
+.restopt{min-height:36px;padding:6px 12px;border-radius:8px;border:1px solid #252525;background:#1a1a1a;color:#888;font-size:12px;font-weight:700}
+.restopt.sel{border-color:#F0EDE5;background:#F0EDE522;color:#F0EDE5}
+.bwdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:14px}
+.bwday{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:9px;color:#555;text-transform:uppercase}
+.bwday.today{color:#F0EDE5}
+.bwday input{width:100%;background:#1a1a1a;border:1px solid #252525;border-radius:7px;padding:9px 2px;color:#fff;font-size:16px;font-weight:700;text-align:center;outline:none;-webkit-appearance:none}
+.bwday.today input{border-color:#F0EDE5}
 /* Meals */
 .mc{border-radius:12px;padding:12px 14px;margin-bottom:10px;border:1px solid #1e1e1e;background:#131313;display:flex;align-items:flex-start;gap:10px}
 .mc.ck{background:#F0EDE518;border-color:#F0EDE5}
@@ -505,21 +514,25 @@ function fmtTime(sec){
 }
 
 // ── Rest Timer ────────────────────────────────────────────────────────────────
-const TDUR=60,CIRC=2*Math.PI*33;
-let tInt=null,tRem=0;
+const CIRC=2*Math.PI*33,REST_OPTS=[[0,"Off"],[60,"60s"],[90,"90s"],[120,"2m"],[180,"3m"]];
+let tInt=null,tEnd=0;
+function restSec(){return S.restSec??60;}
+function setRest(sec){S.restSec=sec;saveS(S);if(!sec)skipTimer();re();}
 function startTimer(){
-  clearInterval(tInt);tRem=TDUR;
+  const dur=restSec();if(!dur)return;
+  clearInterval(tInt);tEnd=Date.now()+dur*1000;
   const el=document.getElementById("rtimer"),num=document.getElementById("tnum"),c=document.getElementById("tcirc"),ring=document.getElementById("tring");
   if(!el)return;
   el.classList.add("vis");ring.classList.remove("done");
-  c.style.strokeDasharray=CIRC;c.style.strokeDashoffset=0;
+  c.style.strokeDasharray=CIRC;c.style.strokeDashoffset=0;num.textContent=dur;
   if(navigator.vibrate)navigator.vibrate(40);
+  // Counts down from a fixed end time, so it stays right if the phone locks mid-rest.
   tInt=setInterval(()=>{
-    tRem--;
-    if(c)c.style.strokeDashoffset=CIRC*(1-tRem/TDUR);
-    if(num)num.textContent=tRem>0?tRem:"✓";
-    if(tRem<=0){clearInterval(tInt);ring.classList.add("done");if(navigator.vibrate)navigator.vibrate([80,40,80]);setTimeout(()=>{if(el)el.classList.remove("vis");},1800);}
-  },1000);
+    const rem=Math.max(0,Math.ceil((tEnd-Date.now())/1000));
+    c.style.strokeDashoffset=CIRC*(1-rem/dur);
+    num.textContent=rem>0?rem:"✓";
+    if(rem<=0){clearInterval(tInt);ring.classList.add("done");if(navigator.vibrate)navigator.vibrate([80,40,80]);setTimeout(()=>el.classList.remove("vis"),1800);}
+  },250);
 }
 function skipTimer(){clearInterval(tInt);const el=document.getElementById("rtimer");if(el)el.classList.remove("vis");}
 
@@ -1089,7 +1102,8 @@ function render(){
         <div class="wtimer-display" id="wt-display">${displayTime}</div>
       </div>
       ${!running?`<button class="wtimer-btn start" onclick="startWorkoutTimer()">▶ Start</button>`:`<button class="wtimer-btn stop" onclick="stopWorkoutTimer()">■ Stop</button>`}
-    </div>`;
+    </div>
+    <div class="restrow"><span class="wtimer-label">Rest timer</span>${REST_OPTS.map(([v,l])=>`<button class="restopt${restSec()===v?" sel":""}" onclick="setRest(${v})">${l}</button>`).join("")}</div>`;
 
     html+=`<div class="padt"><div class="dfl">${dayWorkout.label||activeDay} <span style="font-size:13px;color:#555;font-weight:500">· ${fmtDate(weekDates[activeDay])}</span></div><div class="dfs">${dayWorkout.focus}${dayWorkout.assignedFrom?` <span style="color:#555">(moved from ${dayWorkout.assignedFrom})</span>`:""}</div></div>`;
 
@@ -1144,7 +1158,7 @@ function render(){
         ${vol>0&&!isSkipped?`<div class="vbadge">${vol.toLocaleString()}<br><span style="color:#555;font-weight:400">lbs vol</span></div>`:""}
       </div><div class="cb">`;
       if(!isSkipped){
-        html+=`<div class="sg" style="margin-bottom:6px"><div></div><div class="cl">Weight</div><div class="cl">Reps</div><div class="cl">Prev</div></div>`;
+        html+=`<div class="sg" style="margin-bottom:6px"><div></div><div class="cl">Weight</div><div class="cl">Reps</div><div class="cl" style="text-align:center">Last time</div></div>`;
         for(let si=0;si<ex.sets;si++){
           const e=dayLog[ei]?.[si]||{},p=prevEl?.[si]||{};
           const isUp=e.w&&p.w&&parseFloat(e.w)>parseFloat(p.w);
@@ -1152,7 +1166,7 @@ function render(){
             <div class="sn${e.w?" filled":""}">${si+1}</div>
             <input class="si" type="number" inputmode="decimal" placeholder="lbs" value="${e.w||""}" onchange="setSet('${activeDay}',${ei},${si},'w',this.value)">
             <input class="si" type="number" inputmode="decimal" placeholder="${reps[si]||"–"}" value="${e.r||""}" onchange="setSet('${activeDay}',${ei},${si},'r',this.value)">
-            <div class="pv${isUp?" up":""}">${p.w||"–"}${isUp?"↑":""}</div>
+            <div class="pv${isUp?" up":""}">${p.w?esc(p.w)+(p.r?"×"+esc(p.r):""):"–"}${isUp?" ↑":""}</div>
           </div>`;
         }
         html+=`<textarea class="ex-note" rows="1" placeholder="Notes for this exercise..." onchange="setExNote('${activeDay}',${ei},this.value)">${esc(note)}</textarea>`;
@@ -1336,18 +1350,20 @@ function render(){
     html+=`<div class="secpad">
       <div class="card" style="padding:14px;margin-bottom:14px">
         <div class="sl">⚖️ Body Weight — Week ${S.week}</div>
-        <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
-          <input type="number" inputmode="decimal" placeholder="lbs" value="${S.bodyweight[W]||""}" onchange="setBW(this.value)"
-            style="flex:1;background:#1a1a1a;border:1px solid #252525;border-radius:8px;padding:10px 12px;color:#fff;font-size:18px;font-weight:800;outline:none;-webkit-appearance:none">
-          <div style="font-size:11px;color:#555">this week</div>
-        </div>
+        ${(()=>{const days=weekDailyBW(S.week),today=localDayStr(new Date()),n=days.filter(x=>x.v).length,prev=S.bodyweight[wk(S.week-1)],cur=S.bodyweight[W];
+          return`<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:10px">
+            <div style="font-size:28px;font-weight:800;color:#fff">${cur??"–"}</div>
+            <div style="font-size:11px;color:#888">${n?`week average · ${n} weigh-in${n>1?"s":""}`:"weigh in each morning"}${cur&&prev?` · <span style="color:${cur-prev<=0?"#4ade80":"#f87171"}">${cur-prev>0?"+":""}${Math.round((cur-prev)*10)/10} vs last week</span>`:""}</div>
+          </div>
+          <div class="bwdays">${days.map(x=>`<label class="bwday${x.date===today?" today":""}"><span>${x.k}</span><input type="number" inputmode="decimal" placeholder="–" value="${x.v??""}" onchange="setDailyBW('${x.date}',this.value)"></label>`).join("")}</div>
+          ${!n&&cur?`<div style="font-size:10px;color:#555;margin-bottom:12px">${cur} lbs was entered as this week's single weight. Daily weigh-ins will replace it with an average.</div>`:""}`;})()}
         ${bwEntries.length>=2?`
           <div style="margin-bottom:10px">${lineChart(bwEntries.map(([w,v])=>({week:+w.slice(1),weight:v})))}</div>
           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
             <div style="text-align:center;background:#1a1a1a;border-radius:8px;padding:8px"><div style="font-size:16px;font-weight:800;color:#F0EDE5">${bwEntries[0][1]}</div><div style="font-size:9px;color:#555;text-transform:uppercase">Start</div></div>
             <div style="text-align:center;background:#1a1a1a;border-radius:8px;padding:8px"><div style="font-size:16px;font-weight:800;color:#fff">${latestBW}</div><div style="font-size:9px;color:#555;text-transform:uppercase">Current</div></div>
             <div style="text-align:center;background:#1a1a1a;border-radius:8px;padding:8px"><div style="font-size:16px;font-weight:800;color:${latestBW-bwEntries[0][1]<=0?"#4ade80":"#f87171"}">${latestBW-bwEntries[0][1]>0?"+":""}${(latestBW-bwEntries[0][1]).toFixed(1)}</div><div style="font-size:9px;color:#555;text-transform:uppercase">Change</div></div>
-          </div>`:`<div class="empty" style="padding:8px 0">Log weight each week to track trend</div>`}
+          </div>`:`<div class="empty" style="padding:8px 0">Weigh in a few mornings a week to see your trend</div>`}
       </div>
 
       <!-- Tape Measurements -->
@@ -1657,7 +1673,7 @@ function render(){
     </div>`;
   }
 
-  html+=`<div style="padding:14px 16px 0;font-size:10px;color:#222;text-align:center">+2.5–5 lbs/week · 60s rest · Mind-to-muscle every rep</div>`;
+  html+=`<div style="padding:14px 16px 0;font-size:10px;color:#222;text-align:center">+2.5–5 lbs/week · ${restSec()?REST_OPTS.find(o=>o[0]===restSec())?.[1]+" rest":"no rest timer"} · Mind-to-muscle every rep</div>`;
   app.innerHTML=html;
 }
 
@@ -1709,6 +1725,18 @@ function setCheckin(field,val){
   S.checkins[w][activeDay][field]=val;saveS(S);re();
 }
 function setBW(val){const w=wk(S.week);S.bodyweight[w]=parseFloat(val)||null;saveS(S);}
+// Daily weigh-ins: the week's bodyweight is the average of that week's weigh-ins,
+// so a single heavy or light morning doesn't hide or fake a plateau.
+function weekDailyBW(n){const d=getWeekDates(n);return ALLDAYS.map(k=>({k,date:localDayStr(d[k]),v:S.dailyBW?.[localDayStr(d[k])]??null}));}
+function setDailyBW(date,val){
+  if(!S.dailyBW)S.dailyBW={};
+  const v=parseFloat(val);
+  if(v>0)S.dailyBW[date]=Math.round(v*10)/10;else delete S.dailyBW[date];
+  const [y,m,dd]=date.split("-").map(Number),n=weekOf(new Date(y,m-1,dd)),vals=weekDailyBW(n).map(x=>x.v).filter(x=>x);
+  S.bodyweight[wk(n)]=vals.length?Math.round(vals.reduce((a,b)=>a+b,0)/vals.length*10)/10:null;
+  if(!S.bodyweight[wk(n)])delete S.bodyweight[wk(n)];
+  saveS(S);reSoft();
+}
 function toggleMissed(day){
   const w=wk(S.week);if(!S.missed[w])S.missed[w]={};
   if(S.missed[w][day])delete S.missed[w][day];else S.missed[w][day]={reason:""};
