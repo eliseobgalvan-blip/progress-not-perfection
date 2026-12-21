@@ -925,7 +925,7 @@ function summaryCard(){
 
 // ── State ─────────────────────────────────────────────────────────────────────
 autoSaveSummaries();
-let activeTab="log",activeDay="Mon",aView="overview",selEx=null,recDay="Mon",prOpen=null;
+let activeTab=["log","meals","body","analytics","report","settings"].includes(location.hash.slice(1))?location.hash.slice(1):"log",activeDay="Mon",aView="overview",selEx=null,recDay="Mon",prOpen=null;
 function re(){const y=window.scrollY;document.getElementById("app").innerHTML="";render();window.scrollTo(0,y);if(typeof wtIsRunning==="function"&&wtIsRunning())wtTick();}
 // Redraw only once the person has stopped typing. Redrawing while they move from one
 // number box to the next destroyed the box they had just tapped, so what they typed there vanished.
@@ -1686,7 +1686,11 @@ function resetAllData(){
   saveS(S);re();
 }
 function chWeek(d){S.week=Math.max(1,S.week+d);saveS(S);re();}
-function setTab(t){activeTab=t;re();}
+// Each tab gets its own history entry (#log, #meals, ...) so the phone's Back
+// goes to the previous tab instead of leaving the app.
+const TABS=["log","meals","body","analytics","report","settings"];
+function setTab(t){if(t===activeTab)return;activeTab=t;if(location.hash!=="#"+t)history.pushState(null,"","#"+t);re();window.scrollTo(0,0);}
+addEventListener("popstate",()=>{const t=location.hash.slice(1);activeTab=TABS.includes(t)?t:"log";re();window.scrollTo(0,0);});
 function setDay(d){activeDay=d;re();}
 function setAView(v){aView=v;re();}
 function setSet(day,ei,si,field,val){
@@ -1773,14 +1777,22 @@ function exportData(){
     exportedAt:new Date().toISOString(),
     data:S
   };
-  const blob=new Blob([JSON.stringify(backup,null,2)],{type:"application/json"});
-  const url=URL.createObjectURL(blob);
-  const a=document.createElement("a");
-  const dateStr=new Date().toISOString().slice(0,10);
-  a.href=url;a.download=`ProgressNotPerfection_Backup_${dateStr}.json`;a.click();
+  const json=JSON.stringify(backup,null,2);
+  const name=`ProgressNotPerfection_Backup_${localDayStr(new Date())}.json`;
+  const done=()=>{S.lastBackup=new Date().toISOString();saveS(S);re();};
+  // On iPhone, the share sheet is the reliable way to save a file ("Save to Files").
+  const file=typeof File==="function"?new File([json],name,{type:"application/json"}):null;
+  if(file&&navigator.canShare&&navigator.canShare({files:[file]})){
+    navigator.share({files:[file],title:"Progress Not Perfection backup"}).then(done).catch(e=>{if(!e||e.name!=="AbortError")downloadBackup(json,name,done);});
+    return;
+  }
+  downloadBackup(json,name,done);
+}
+function downloadBackup(json,name,done){
+  const url=URL.createObjectURL(new Blob([json],{type:"application/json"}));
+  const a=document.createElement("a");a.href=url;a.download=name;document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),1000);
-  S.lastBackup=new Date().toISOString();
-  saveS(S);re();
+  done();
 }
 function importData(input){
   const file=input.files[0];
