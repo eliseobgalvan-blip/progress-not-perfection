@@ -58,7 +58,7 @@ textarea,input[type=text]{font-family:-apple-system,'Helvetica Neue',sans-serif}
 .exm{font-size:10px;color:#555;margin-top:2px}
 .vbadge{font-size:10px;color:#F0EDE5;font-weight:700;text-align:right;white-space:nowrap;line-height:1.4}
 .pr-badge{display:inline-block;background:#F0EDE5;color:#000;font-size:8px;font-weight:800;letter-spacing:1px;padding:2px 6px;border-radius:4px;margin-left:6px;vertical-align:middle}
-.sg{display:grid;grid-template-columns:24px 1fr 1fr 50px;gap:6px;align-items:center;margin-bottom:6px}
+.sg{display:grid;grid-template-columns:24px 1fr 1fr 66px;gap:6px;align-items:center;margin-bottom:6px}
 .cl{font-size:9px;color:#444;text-transform:uppercase;letter-spacing:1px}
 .sn{width:22px;height:22px;border-radius:5px;display:flex;align-items:center;justify-content:center;font-size:10px;font-weight:800;border:1px solid #252525;background:#1a1a1a;color:#444}
 .sn.filled{background:#F0EDE522;border-color:#F0EDE5;color:#F0EDE5}
@@ -83,6 +83,15 @@ textarea,input[type=text]{font-family:-apple-system,'Helvetica Neue',sans-serif}
 .wtimer-btn{padding:6px 14px;border-radius:8px;border:none;font-size:11px;font-weight:800;cursor:pointer}
 .wtimer-btn.start{background:#F0EDE5;color:#000}
 .wtimer-btn.stop{background:#f87171;color:#000}
+.restrow{display:flex;align-items:center;gap:6px;margin:-2px 16px 6px;flex-wrap:wrap}
+.restrow .wtimer-label{margin-right:4px}
+.restopt{min-height:36px;padding:6px 12px;border-radius:8px;border:1px solid #252525;background:#1a1a1a;color:#888;font-size:12px;font-weight:700}
+.restopt.sel{border-color:#F0EDE5;background:#F0EDE522;color:#F0EDE5}
+.bwdays{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;margin-bottom:14px}
+.bwday{display:flex;flex-direction:column;align-items:center;gap:4px;font-size:9px;color:#555;text-transform:uppercase}
+.bwday.today{color:#F0EDE5}
+.bwday input{width:100%;background:#1a1a1a;border:1px solid #252525;border-radius:7px;padding:9px 2px;color:#fff;font-size:16px;font-weight:700;text-align:center;outline:none;-webkit-appearance:none}
+.bwday.today input{border-color:#F0EDE5}
 /* Meals */
 .mc{border-radius:12px;padding:12px 14px;margin-bottom:10px;border:1px solid #1e1e1e;background:#131313;display:flex;align-items:flex-start;gap:10px}
 .mc.ck{background:#F0EDE518;border-color:#F0EDE5}
@@ -371,7 +380,6 @@ function getDayWorkout(dayKey){
 }
 
 const KEY="eli-training-v4";
-const AI_URL="https://progress-not-perfection-ai.eliseobgalvan.workers.dev"; // Cloudflare Worker proxy (holds API key server-side)
 const OLD_KEYS=["eli-training-v3","eli-training-v2","eli-training-v1","eli-prostandard-v1","eli-workout-v3","eli-workout-v2","eli-workout-v1"];
 function def(){return{week:currentWeek(),logs:{},meals:{},bodyweight:{},measurements:{},checkins:{},water:{},missed:{},supps:{},steps:{},exnotes:{},wtimes:{},mode:"gym",dayAssign:{},macros:{},profile:null,exskip:{},coachChat:{},nutrientTargets:{},mealNutrients:null,lastBackup:null,lastVisit:null};}
 function loadS(){
@@ -506,21 +514,25 @@ function fmtTime(sec){
 }
 
 // ── Rest Timer ────────────────────────────────────────────────────────────────
-const TDUR=60,CIRC=2*Math.PI*33;
-let tInt=null,tRem=0;
+const CIRC=2*Math.PI*33,REST_OPTS=[[0,"Off"],[60,"60s"],[90,"90s"],[120,"2m"],[180,"3m"]];
+let tInt=null,tEnd=0;
+function restSec(){return S.restSec??60;}
+function setRest(sec){S.restSec=sec;saveS(S);if(!sec)skipTimer();re();}
 function startTimer(){
-  clearInterval(tInt);tRem=TDUR;
+  const dur=restSec();if(!dur)return;
+  clearInterval(tInt);tEnd=Date.now()+dur*1000;
   const el=document.getElementById("rtimer"),num=document.getElementById("tnum"),c=document.getElementById("tcirc"),ring=document.getElementById("tring");
   if(!el)return;
   el.classList.add("vis");ring.classList.remove("done");
-  c.style.strokeDasharray=CIRC;c.style.strokeDashoffset=0;
+  c.style.strokeDasharray=CIRC;c.style.strokeDashoffset=0;num.textContent=dur;
   if(navigator.vibrate)navigator.vibrate(40);
+  // Counts down from a fixed end time, so it stays right if the phone locks mid-rest.
   tInt=setInterval(()=>{
-    tRem--;
-    if(c)c.style.strokeDashoffset=CIRC*(1-tRem/TDUR);
-    if(num)num.textContent=tRem>0?tRem:"✓";
-    if(tRem<=0){clearInterval(tInt);ring.classList.add("done");if(navigator.vibrate)navigator.vibrate([80,40,80]);setTimeout(()=>{if(el)el.classList.remove("vis");},1800);}
-  },1000);
+    const rem=Math.max(0,Math.ceil((tEnd-Date.now())/1000));
+    c.style.strokeDashoffset=CIRC*(1-rem/dur);
+    num.textContent=rem>0?rem:"✓";
+    if(rem<=0){clearInterval(tInt);ring.classList.add("done");if(navigator.vibrate)navigator.vibrate([80,40,80]);setTimeout(()=>el.classList.remove("vis"),1800);}
+  },250);
 }
 function skipTimer(){clearInterval(tInt);const el=document.getElementById("rtimer");if(el)el.classList.remove("vis");}
 
@@ -602,24 +614,8 @@ function isPR(d,ei,weight){
 }
 
 // ── AI ────────────────────────────────────────────────────────────────────────
-let insightTxt="",reportTxt="";
-async function callAI(prompt,pdfBase64=null){
-  try{
-    const content=pdfBase64?[{type:"document",source:{type:"base64",media_type:"application/pdf",data:pdfBase64}},{type:"text",text:prompt}]:[{type:"text",text:prompt}];
-    const r=await fetch(AI_URL,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:2000,messages:[{role:"user",content}]})});
-    const d=await r.json();return d.content?.[0]?.text||"No response.";
-  }catch{return"AI unavailable — check connection.";}
-}
-async function doInsight(){
-  const vols=weeklyVols(),gains=allGains();
-  const bwE=Object.entries(S.bodyweight||{}).sort((a,b)=>+a[0].slice(1)-+b[0].slice(1));
-  const latestBW=bwE.length?bwE[bwE.length-1][1]:null;
-  if(!vols.length){insightTxt="Log workouts first and I'll analyze your progress.";re();return;}
-  insightTxt="...";re();
-  insightTxt=await callAI(`Physique coach for ${P().name} (${pHeight()}, starting ${P().startWeight}lbs${latestBW?`, current ${latestBW}lbs`:""}, ${P().schedule} training, Week ${S.week}, Progress Not Perfection). Weeks logged:${vols.length}. Volumes:${JSON.stringify(vols)}. Top gains:${JSON.stringify(gains.slice(0,5))}. Write 3-4 sentences direct coaching with specific numbers. Flag plateaus. One tip for next week. No bullets.`);
-  re();
-}
-async function doReport(){
+let reportTxt="";
+function doReport(){
   const gains=allGains(),w=wk(S.week);
   let workout="";
   DAYS.forEach(d=>{
@@ -646,19 +642,19 @@ async function doReport(){
   const nutrientStr=S.mealNutrients&&(nTargets.sodium||nTargets.potassium)?
     DAYS.map(d=>{const t=todaysNutrientTotals(d);if(!t)return`${d}:–`;return`${d}:Na${Math.round(t.sodium)}mg/K${Math.round(t.potassium)}mg`;}).join(" | ")
     :null;
-  reportTxt="Generating...";re();
-  reportTxt=await callAI(`Write a weekly training report for ${P().name} to send their coach at Progress Not Perfection. ${P().name}: ${pHeight()}, Week ${S.week}${bw?`, bodyweight: ${bw}lbs`:""}.
+  const st=weekStats(S.week);
+  reportTxt=`WEEK ${S.week} REPORT (${fmtWeekRange(S.week)})
+Bodyweight: ${bw?bw+" lbs":"not logged"}
+Workouts logged: ${st.workouts} · Total volume: ${st.volume.toLocaleString()} lbs
+${workout.trim()?"\nWORKOUTS"+workout:""}
+STRENGTH GAINS (all time)
+${gains.slice(0,8).map(g=>`${g.name}: ${g.first}→${g.last} lbs (${g.pct>0?"+":""}${g.pct}%)`).join("\n")||"Not enough weeks logged yet"}
 
-WORKOUT DATA:\n${workout}
-STRENGTH GAINS (all time):\n${gains.slice(0,8).map(g=>`${g.name}: ${g.first}→${g.last}lbs (${g.pct>0?"+":""}${g.pct}%)`).join("\n")}
-MEAL COMPLIANCE:\n${mealStr}
-SUPPLEMENT COMPLIANCE:\n${suppStr}
-RECOVERY:\n${ciStr}
-DAILY STEPS:\n${stepStr}
-${nutrientStr?`SODIUM/POTASSIUM (daily totals, targets: sodium ${nTargets.sodium||"none set"}mg, potassium ${nTargets.potassium||"none set"}mg):\n${nutrientStr}`:""}
-Notes:${md.notes||"None"}
-
-Sections: 1.WEEK ${S.week} SUMMARY 2.TRAINING HIGHLIGHTS (PRs, duration) 3.AREAS TO IMPROVE 4.NUTRITION & SUPPLEMENT COMPLIANCE${nutrientStr?" (including sodium/potassium vs targets)":""} 5.RECOVERY & STEPS 6.GOALS FOR WEEK ${S.week+1}. Concise, factual, coach-ready.`);
+MEALS: ${mealStr}
+SUPPLEMENTS: ${suppStr}
+RECOVERY: ${ciStr}
+STEPS: ${stepStr}${nutrientStr?"\nSODIUM/POTASSIUM: "+nutrientStr:""}
+NOTES: ${md.notes||"None"}`;
   re();
 }
 function exportPDF(){
@@ -675,125 +671,25 @@ function exportPDF(){
   setTimeout(()=>URL.revokeObjectURL(url),1000);
 }
 function shareWhatsApp(){
-  if(!reportTxt||reportTxt==="Generating...")return;
+  if(!reportTxt)return;
   const text=encodeURIComponent(`*${P().name} — Week ${S.week} Training Report*\n\n${reportTxt}`);
   window.open(`https://wa.me/?text=${text}`,"_blank");
 }
 
 // ── Macro Calculator ──────────────────────────────────────────────────────────
-async function calcMacroTargets(){
-  S.macros=S.macros||{};S.macros.calcStatus="loading";saveS(S);re();
-  const bwE=Object.entries(S.bodyweight||{}).sort((a,b)=>+a[0].slice(1)-+b[0].slice(1));
-  const latestBW=bwE.length?bwE[bwE.length-1][1]:P().startWeight;
-  const goal=S.macros.goal||"recomp";
-  const goalDesc={
-    recomp:"BODY RECOMPOSITION (build muscle while losing fat) — use a slight deficit with high protein",
-    fatloss:"FAT LOSS / CUT — use a moderate calorie deficit (about 500 below maintenance) with very high protein to preserve muscle",
-    bulk:"LEAN BULK — use a slight surplus (about 300 above maintenance) with high protein to build muscle with minimal fat gain"
-  }[goal];
-  const result=await callAI(`Calculate daily macro targets. Return ONLY valid JSON, no markdown:
-{"calories":2800,"protein":250,"carbs":250,"fat":70,"note":"brief 1-2 sentence explanation"}
 
-Person: ${P().name}, ${pHeight()}, ${latestBW}lbs, trains 5 days/week ${P().schedule} (heavy progressive overload), active job. Goal: ${goalDesc}. Protein around 1g per lb bodyweight or more. Base calculations on his stats.`);
-  try{
-    const parsed=JSON.parse(result.replace(/\`\`\`json|\`\`\`/g,"").trim());
-    S.macros.targets=parsed;S.macros.calcStatus="";
-  }catch{S.macros.calcStatus="";alert("Couldn't calculate — try again.");}
-  saveS(S);re();
-}
-function setMacroGoal(goal){
-  S.macros=S.macros||{};S.macros.goal=goal;saveS(S);re();
-}
 
-async function lookupFood(text){
-  if(!text||!text.trim()){alert("Type a food to look up.");return;}
-  S.macros=S.macros||{};S.macros.lookupStatus="loading";S.macros.lookupText=text;saveS(S);re();
-  const result=await callAI(`Estimate the macros for this food. Return ONLY valid JSON, no markdown:
-{"food":"food name with portion","calories":300,"protein":40,"carbs":10,"fat":8}
 
-Food: ${text}`);
-  try{
-    const parsed=JSON.parse(result.replace(/\`\`\`json|\`\`\`/g,"").trim());
-    S.macros.lookupResult=parsed;S.macros.lookupStatus="";
-  }catch{S.macros.lookupStatus="";alert("Couldn't look up — try rephrasing.");}
-  saveS(S);re();
-}
-
-async function diningCoach(restaurant){
-  if(!restaurant||!restaurant.trim()){alert("Tell me where you're eating first.");return;}
-  S.macros=S.macros||{};S.macros.diningStatus="loading";S.macros.diningText=restaurant;saveS(S);re();
-  const targets=S.macros.targets;
-  const occasion=S.macros.diningOccasion||"Dinner";
-  // Figure out what's been eaten today (checked meals for current day)
-  const w=wk(S.week);
-  const todayMeals=S.meals[w]?.[activeDay]||{};
-  const eaten=MEALS.filter((_,i)=>todayMeals[i]).map(m=>`${m.name}: ${m.items.join(", ")}`);
-  const remaining=MEALS.filter((_,i)=>!todayMeals[i]).map(m=>m.name);
-  const goal=S.macros.goal||"recomp";
-  const goalName={recomp:"body recomposition",fatloss:"fat loss (cutting)",bulk:"lean bulking"}[goal];
-
-  const result=await callAI(`You are a macro coach helping ${P().name} order smart at a restaurant. They're ${pHeight()}, training hard 5 days/week, goal is ${goalName}.
-
-${targets?`DAILY TARGETS: ${targets.calories} kcal, ${targets.protein}g protein, ${targets.carbs}g carbs, ${targets.fat}g fat`:"No targets set yet — assume ~2800 kcal, 280g protein for a large male athlete in recomp."}
-
-EATEN SO FAR TODAY:
-${eaten.length?eaten.join("\n"):"Nothing logged yet today"}
-
-MEALS STILL PLANNED AFTER THIS: ${remaining.length?remaining.join(", "):"None — this is his last meal"}
-
-RESTAURANT: ${restaurant}
-OCCASION: ${occasion}
-
-Give him:
-1. TOP 2-3 menu picks with estimated macros for each (use typical menu items for this type of restaurant)
-2. Smart swaps/skips (e.g. skip the bread basket, dressing on the side)
-3. One "if you want to enjoy yourself" option that's still reasonable
-Keep it practical and brief. This is date night energy — he should enjoy the meal, not suffer through it. No markdown headers, just clean short sections.`);
-  S.macros.diningResult=result;S.macros.diningStatus="";
-  saveS(S);re();
-}
-
-async function analyzeMealPlan(){
-  S.macros=S.macros||{};S.macros.planStatus="loading";saveS(S);re();
-  const targets=S.macros.targets;
-  const mealText=MEALS.map(m=>`${m.name}: ${m.items.join(", ")}`).join("\n");
-  const result=await callAI(`Add up the total daily macros for this meal plan. Return ONLY valid JSON, no markdown:
-{"calories":2800,"protein":250,"carbs":250,"fat":70,"analysis":"2-3 sentence comparison to targets and suggestions"}
-
-MEAL PLAN:\n${mealText}
-${targets?`\nTARGETS: ${targets.calories}kcal, ${targets.protein}g protein, ${targets.carbs}g carbs, ${targets.fat}g fat. Compare the plan to these targets in your analysis.`:""}`);
-  try{
-    const parsed=JSON.parse(result.replace(/\`\`\`json|\`\`\`/g,"").trim());
-    S.macros.planResult=parsed;S.macros.planStatus="";
-  }catch{S.macros.planStatus="";alert("Couldn't analyze — try again.");}
-  saveS(S);re();
-}
 
 // ── Per-Meal Nutrient Breakdown (for Today's Nutrient Total) ───────────────────
 // Estimates calories/protein/carbs/fat/sodium/potassium for EACH meal in the
 // plan, once, via AI — cached in S.mealNutrients so the daily total can be
 // computed instantly from whichever meals are actually checked off, without
 // re-calling the AI every time a checkbox is tapped.
-async function calcMealNutrients(){
-  S.macros=S.macros||{};S.macros.nutStatus="loading";saveS(S);re();
-  const mealText=MEALS.map((m,i)=>`Meal ${i}: ${m.name} — ${m.items.join(", ")}`).join("\n");
-  const result=await callAI(`Estimate nutrition for EACH meal below individually. Return ONLY valid JSON array, no markdown, one object per meal in the same order:
-[{"calories":450,"protein":40,"carbs":35,"fat":12,"sodium":380,"potassium":620}]
-
-sodium and potassium are both in milligrams (mg). Base estimates on typical values for the foods and quantities listed.
-
-MEALS:\n${mealText}`);
-  try{
-    const parsed=JSON.parse(result.replace(/```json|```/g,"").trim());
-    if(!Array.isArray(parsed)||parsed.length!==MEALS.length)throw new Error();
-    S.mealNutrients=parsed;S.macros.nutStatus="";
-  }catch{S.macros.nutStatus="";alert("Couldn't calculate nutrient breakdown — try again.");}
-  saveS(S);re();
-}
 function setNutrientTarget(field,val){
   S.nutrientTargets=S.nutrientTargets||{};
   S.nutrientTargets[field]=val?parseFloat(val):null;
-  saveS(S);re();
+  saveS(S);reSoft();
 }
 // Sums calories/protein/carbs/fat/sodium/potassium across only the meals
 // actually checked off today, using the cached per-meal breakdown.
@@ -838,7 +734,7 @@ function setMeas(field,val){
   const v=parseFloat(val);
   if(v>0)m[field]=Math.round(v*10)/10;else delete m[field];
   if(!Object.keys(m).length)delete all[measYM];
-  saveS(S);re();
+  saveS(S);reSoft();
 }
 function measEntries(){return Object.entries(S.measurements||{}).sort((a,b)=>a[0]<b[0]?-1:1);}
 function measChart(pts){
@@ -891,70 +787,130 @@ function workoutStreak(){
   return n;
 }
 
-// ── PDF Upload ────────────────────────────────────────────────────────────────
-async function readPDFB64(file){return new Promise((res,rej)=>{const r=new FileReader();r.onload=e=>res(e.target.result.split(",")[1]);r.onerror=rej;r.readAsDataURL(file);});}
-let parseStatus="",parsedPlan=null,parsedMeals=null,workoutPasteText="",mealPasteText="";
 
-async function handlePDFUpload(input,type){
-  const file=input.files[0];if(!file)return;
-  parseStatus=type==="workout"?"loading-workout":"loading-meal";parsedPlan=null;parsedMeals=null;re();
-  try{
-    const b64=await readPDFB64(file);
-    const prompt=type==="workout"?
-      `Extract the complete workout plan from this PDF. Return ONLY valid JSON:\n{"Mon":{"label":"Monday","focus":"Back / Biceps","exercises":[{"name":"Exercise Name","sets":4,"reps":"20,15,10,10"}]},"Tue":{...},"Wed":{...},"Thu":{...},"Fri":{...}}\nRules: Mon/Tue/Wed/Thu/Fri keys. reps comma-separated per set. Supersets join names with " superset ".`:
-      `Extract the complete meal plan from this PDF. Return ONLY valid JSON array:\n[{"name":"Meal 1 — Pre Workout A.M.","items":["Egg White (raw) — 160g","Whole Egg — 2"]},...]\nPreserve meal timing labels and quantities exactly.`;
-    const result=await callAI(prompt,b64);
-    const parsed=JSON.parse(result.replace(/```json|```/g,"").trim());
-    if(type==="workout"){
-      if(!["Mon","Tue","Wed","Thu","Fri"].some(d=>parsed[d]?.exercises?.length>0))throw new Error();
-      parsedPlan=parsed;parseStatus="ok-workout";
-    }else{
-      if(!Array.isArray(parsed)||!parsed.length)throw new Error();
-      parsedMeals=parsed;parseStatus="ok-meal";
-    }
-  }catch{parseStatus=type==="workout"?"err-workout":"err-meal";}
-  re();
+// ── Sunday summaries ──────────────────────────────────────────────────────────
+// One saved snapshot per week, so the full week-by-week history builds up
+// and can be sent to Claude at check-in to spot plateaus.
+function progForDay(w,dk){
+  const prog=getPROG(),a=S.dayAssign?.[w]?.[dk];
+  return (a&&prog[a])||prog[dk]||null;
 }
-async function parseWorkoutPlan(text){
-  if(!text?.trim()){alert("Please paste your workout plan first.");return;}
-  parseStatus="loading-workout";parsedPlan=null;re();
-  try{
-    const result=await callAI(`Parse this workout plan into JSON. Return ONLY valid JSON:\n{"Mon":{"label":"Monday","focus":"Back / Biceps","exercises":[{"name":"Exercise Name","sets":4,"reps":"20,15,10,10"}]},"Tue":{...},"Wed":{...},"Thu":{...},"Fri":{...}}\nRules: Mon/Tue/Wed/Thu/Fri keys. reps comma-separated string. sets integer. Supersets join with " superset ".\n\nPlan:\n${text}`);
-    const parsed=JSON.parse(result.replace(/```json|```/g,"").trim());
-    if(!["Mon","Tue","Wed","Thu","Fri"].some(d=>parsed[d]?.exercises?.length>0))throw new Error();
-    parsedPlan=parsed;parseStatus="ok-workout";
-  }catch{parseStatus="err-workout";parsedPlan=null;}
-  re();
+function avg(a){a=a.filter(v=>v>0);return a.length?Math.round(a.reduce((x,y)=>x+y,0)/a.length*10)/10:null;}
+function weekStats(n){
+  const w=wk(n),lifts={};let workouts=0,vol=0,meals=0,supps=0;
+  ALLDAYS.forEach(d=>{
+    const dl=S.logs[w]?.[d];
+    if(dl&&Object.values(dl).some(ex=>ex&&Object.values(ex).some(s=>s&&s.w)))workouts++;
+    const p=progForDay(w,d);
+    Object.entries(dl||{}).forEach(([ei,el])=>{
+      vol+=totalVol(el);
+      const b=bestSet(el),name=p?.exercises?.[ei]?.name;
+      if(b&&name&&(!lifts[name]||b>lifts[name]))lifts[name]=b;
+    });
+    meals+=Object.entries(S.meals[w]?.[d]||{}).filter(([k,v])=>k!=="notes"&&v).length;
+    supps+=Object.values(S.supps[w]?.[d]||{}).filter(Boolean).length;
+  });
+  const ci=S.checkins[w]||{},mon=getWeekDates(n).Mon;
+  const ym=mon.getFullYear()+"-"+String(mon.getMonth()+1).padStart(2,"0");
+  return{
+    week:n,
+    start:localDayStr(mon),
+    bw:S.bodyweight[w]||null,
+    workouts,
+    volume:vol,
+    mealsPct:Math.round(meals/(7*MEALS.length)*100),
+    suppsPct:Math.round(supps/(7*SUPPS.length)*100),
+    stepsAvg:avg(ALLDAYS.map(d=>+S.steps[w]?.[d]||0)),
+    waterAvg:avg(ALLDAYS.map(d=>+S.water[w]?.[d]||0)),
+    sleepAvg:avg(ALLDAYS.map(d=>+ci[d]?.sleep||0)),
+    energyAvg:avg(ALLDAYS.map(d=>+ci[d]?.energy||0)),
+    meas:S.measurements?.[ym]||null,
+    lifts,
+    notes:S.meals[w]?.notes||""
+  };
 }
-async function parseMealPlan(text){
-  if(!text?.trim()){alert("Please paste your meal plan first.");return;}
-  parseStatus="loading-meal";parsedMeals=null;re();
-  try{
-    const result=await callAI(`Parse this meal plan into JSON array. Return ONLY valid JSON:\n[{"name":"Meal 1 — Pre Workout A.M.","items":["Egg White (raw) — 160g"]},{"name":"Meal 2","items":["Rice Cakes — 1"]}]\nPreserve meal timing labels and quantities.\n\nMeal plan:\n${text}`);
-    const parsed=JSON.parse(result.replace(/```json|```/g,"").trim());
-    if(!Array.isArray(parsed)||!parsed.length)throw new Error();
-    parsedMeals=parsed;parseStatus="ok-meal";
-  }catch{parseStatus="err-meal";parsedMeals=null;}
-  re();
+function weekHasData(n){
+  const w=wk(n);
+  return !!(S.bodyweight[w]||Object.keys(S.logs[w]||{}).length||Object.keys(S.meals[w]||{}).length||Object.keys(S.steps[w]||{}).length);
 }
-function applyWorkoutPlan(){
-  if(!parsedPlan)return;
-  S.customProgram=parsedPlan;
-  // Remember per mode so toggling Gym/Home doesn't lose either plan
-  if(S.mode==="gym")S.customProgramGym=parsedPlan;else S.customProgramHome=parsedPlan;
+function saveSummary(n){
+  if(!S.summaries)S.summaries={};
+  S.summaries[wk(n)]={savedAt:new Date().toISOString(),stats:weekStats(n)};
   saveS(S);
-  parsedPlan=null;parseStatus="";workoutPasteText="";
-  alert("✅ Workout plan updated! All logged data preserved.");re();
 }
-function applyMealPlan(){
-  if(!parsedMeals)return;
-  S.customMeals=parsedMeals;
-  S.mealNutrients=null; // stale — plan changed, old per-meal breakdown no longer matches
-  saveS(S);
-  MEALS.length=0;parsedMeals.forEach(m=>MEALS.push(m));
-  parsedMeals=null;parseStatus="";mealPasteText="";
-  alert("✅ Meal plan updated!");re();
+// Past weeks with data but no summary get one automatically (covers a missed Sunday).
+function autoSaveSummaries(){
+  const real=currentWeek();let changed=false;
+  if(!S.summaries)S.summaries={};
+  for(let n=1;n<real;n++){
+    if(!S.summaries[wk(n)]&&weekHasData(n)){S.summaries[wk(n)]={savedAt:new Date().toISOString(),auto:true,stats:weekStats(n)};changed=true;}
+  }
+  if(changed)saveS(S);
 }
+function summaryList(){
+  return Object.values(S.summaries||{}).map(s=>s.stats).sort((a,b)=>a.week-b.week);
+}
+// Plateau check over the last 3 saved weeks: bodyweight barely moving, or no lift going up.
+function plateauFlags(){
+  const L=summaryList(),last=L.slice(-3),flags=[];
+  if(last.length<3)return flags;
+  const bws=last.map(s=>s.bw).filter(Boolean);
+  if(bws.length===3&&Math.abs(bws[2]-bws[0])<1)flags.push(`Bodyweight moved ${Math.round((bws[2]-bws[0])*10)/10} lbs over weeks ${last[0].week}–${last[2].week}.`);
+  const names=Object.keys(last[2].lifts||{});
+  const up=names.filter(nm=>{const before=Math.max(...last.slice(0,2).map(s=>s.lifts?.[nm]||0));return before>0&&last[2].lifts[nm]>before;});
+  const compared=names.filter(nm=>last.slice(0,2).some(s=>s.lifts?.[nm]));
+  if(compared.length>=3&&!up.length)flags.push(`No lift beat its best from the two weeks before (week ${last[2].week}).`);
+  return flags;
+}
+function summaryText(){
+  const L=summaryList();
+  const f=v=>v==null?"–":v;
+  let t=`Progress Not Perfection: weekly history (${L.length} weeks)\n`;
+  t+=`Week | Mon | BW lbs | Workouts | Volume lbs | Meals % | Supps % | Steps avg | Water avg | Sleep avg | Energy avg\n`;
+  L.forEach(s=>{t+=`${s.week} | ${s.start} | ${f(s.bw)} | ${s.workouts} | ${s.volume} | ${s.mealsPct} | ${s.suppsPct} | ${f(s.stepsAvg)} | ${f(s.waterAvg)} | ${f(s.sleepAvg)} | ${f(s.energyAvg)}\n`;});
+  t+=`\nTop sets by week (best weight, lbs):\n`;
+  L.forEach(s=>{const e=Object.entries(s.lifts||{});if(e.length)t+=`Wk ${s.week}: ${e.map(([n,v])=>`${n} ${v}`).join("; ")}\n`;});
+  const m=L.filter(s=>s.meas&&Object.keys(s.meas).length);
+  if(m.length){t+=`\nMeasurements:\n`;const seen={};m.forEach(s=>{const k=JSON.stringify(s.meas);if(seen[k])return;seen[k]=1;t+=`Wk ${s.week}: ${Object.entries(s.meas).map(([k,v])=>`${k} ${v}`).join(", ")}\n`;});}
+  const n=L.filter(s=>s.notes);
+  if(n.length){t+=`\nNotes:\n`;n.forEach(s=>{t+=`Wk ${s.week}: ${s.notes.replace(/\s+/g," ")}\n`;});}
+  const p=plateauFlags();
+  if(p.length)t+=`\nPlateau flags: ${p.join(" ")}\n`;
+  return t;
+}
+let shareStatus="";
+async function sendHistory(){
+  const text=summaryText();
+  try{
+    if(navigator.share){await navigator.share({title:"Weekly history",text});shareStatus="Sent.";}
+    else{await navigator.clipboard.writeText(text);shareStatus="Copied. Paste it into your Claude check-in.";}
+  }catch(e){
+    if(e&&e.name==="AbortError"){shareStatus="";}
+    else{try{await navigator.clipboard.writeText(text);shareStatus="Copied. Paste it into your Claude check-in.";}catch{shareStatus="Couldn't share. Long-press the text below to copy it.";showHistoryText=true;}}
+  }
+  re();
+}
+let showHistoryText=false;
+function summaryCard(){
+  const L=summaryList(),cur=S.summaries?.[wk(S.week)],isSun=new Date().getDay()===0,flags=plateauFlags();
+  const d=(a,b)=>a==null||b==null?"":`<span style="color:${a-b<0?"#4ade80":a-b>0?"#f87171":"#888"};font-size:9px"> ${a-b>0?"+":""}${Math.round((a-b)*10)/10}</span>`;
+  return`<div class="card" style="padding:14px;margin-bottom:14px${isSun&&!cur?";border-color:"+G:""}">
+    <div class="sl">Sunday summary</div>
+    <div style="font-size:11px;color:#888;margin-bottom:10px;line-height:1.5">${cur?`Week ${S.week} saved ${new Date(cur.savedAt).toLocaleDateString("en-US",{weekday:"short",month:"short",day:"numeric"})}. Save again to update it.`:isSun?`It's Sunday. Save this week so it's added to your history.`:`Save at the end of the week. If you forget, it saves automatically when you open the app next week.`}</div>
+    <button class="btng" onclick="saveSummary(S.week);re()">💾 ${cur?"Update":"Save"} Week ${S.week} summary</button>
+    ${flags.length?`<div class="ps err" style="margin:0 0 12px">⚠️ Possible plateau. ${flags.map(esc).join(" ")}</div>`:""}
+    ${L.length?`<div class="sl" style="margin-top:4px">History · ${L.length} week${L.length>1?"s":""}</div>
+    <div class="bcwrap"><table style="width:100%;border-collapse:collapse;font-size:11px;color:#ccc">
+      <tr style="color:#888;font-size:9px;text-transform:uppercase;text-align:left"><th>Wk</th><th>BW</th><th>Lifts</th><th>Volume</th><th>Meals</th><th>Steps</th></tr>
+      ${L.slice().reverse().map((s,i,a)=>{const p=a[i+1];return`<tr style="border-top:1px solid #1e1e1e"><td style="padding:6px 4px 6px 0;font-weight:800;color:${G}">${s.week}</td><td>${s.bw??"–"}${d(s.bw,p?.bw)}</td><td>${s.workouts}</td><td>${s.volume?Math.round(s.volume/1000)+"k":"–"}</td><td>${s.mealsPct}%</td><td>${s.stepsAvg??"–"}</td></tr>`;}).join("")}
+    </table></div>
+    <button class="btno" style="margin-top:12px" onclick="sendHistory()">📨 Send full history to Claude</button>
+    ${shareStatus?`<div style="font-size:11px;color:#888;margin-top:8px;text-align:center">${esc(shareStatus)}</div>`:""}
+    ${showHistoryText?`<textarea class="plan-ta" readonly style="margin-top:8px">${esc(summaryText())}</textarea>`:""}`:""}
+  </div>`;
+}
+// ── PDF Upload ────────────────────────────────────────────────────────────────
+
 (function loadCustomPlans(){
   // Custom plans stored per mode — backfill per-mode keys from legacy S.customProgram
   if(S.customProgram){
@@ -968,9 +924,15 @@ function applyMealPlan(){
 })();
 
 // ── State ─────────────────────────────────────────────────────────────────────
+autoSaveSummaries();
 let activeTab="log",activeDay="Mon",aView="overview",selEx=null,recDay="Mon",prOpen=null;
-let coachChat=loadCoachChat(),coachLoading=false,coachImg=null;
-function re(){document.getElementById("app").innerHTML="";render();if(typeof wtIsRunning==="function"&&wtIsRunning())wtTick();}
+function re(){const y=window.scrollY;document.getElementById("app").innerHTML="";render();window.scrollTo(0,y);if(typeof wtIsRunning==="function"&&wtIsRunning())wtTick();}
+// Redraw only once the person has stopped typing. Redrawing while they move from one
+// number box to the next destroyed the box they had just tapped, so what they typed there vanished.
+let reWaiting=false;
+function isField(el){return !!el&&/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);}
+function reSoft(){setTimeout(()=>{if(isField(document.activeElement)){reWaiting=true;return;}reWaiting=false;re();},0);}
+document.addEventListener("focusout",()=>{if(reWaiting)reSoft();});
 
 // ── Render ────────────────────────────────────────────────────────────────────
 function render(){
@@ -986,7 +948,7 @@ function render(){
       </div>
       <div style="background:#131313;border:1px solid #1e1e1e;border-radius:16px;padding:20px">
         <div style="font-size:14px;font-weight:800;color:#fff;margin-bottom:4px">Set Up Your Profile</div>
-        <div style="font-size:11px;color:#888;margin-bottom:18px">Your coach, macros, and reports will be personalized to you.</div>
+        <div style="font-size:11px;color:#888;margin-bottom:18px">Your reports and history will be personalized to you.</div>
 
         <div style="font-size:9px;color:#555;text-transform:uppercase;letter-spacing:1px;margin-bottom:5px">Your Name</div>
         <input type="text" id="pfName" placeholder="First Last" style="width:100%;background:#1a1a1a;border:1px solid #252525;border-radius:8px;padding:11px 12px;color:#fff;font-size:14px;outline:none;box-sizing:border-box;margin-bottom:14px">
@@ -1051,7 +1013,7 @@ function render(){
       </div>
     </div>
     <div class="tabs">
-      ${[["log","📝 Log"],["meals","🍗 Meals"],["body","💪 Body"],["coach","🗣️ Coach"],["analytics","📊"],["report","📤"],["settings","⚙️"]].map(([v,l])=>`<button class="tab${activeTab===v?" active":""}" onclick="setTab('${v}')">${l}</button>`).join("")}
+      ${[["log","📝 Log"],["meals","🍗 Meals"],["body","💪 Body"],["analytics","📊"],["report","📤"],["settings","⚙️"]].map(([v,l])=>`<button class="tab${activeTab===v?" active":""}" onclick="setTab('${v}')">${l}</button>`).join("")}
     </div>
   </div>`;
 
@@ -1140,7 +1102,8 @@ function render(){
         <div class="wtimer-display" id="wt-display">${displayTime}</div>
       </div>
       ${!running?`<button class="wtimer-btn start" onclick="startWorkoutTimer()">▶ Start</button>`:`<button class="wtimer-btn stop" onclick="stopWorkoutTimer()">■ Stop</button>`}
-    </div>`;
+    </div>
+    <div class="restrow"><span class="wtimer-label">Rest timer</span>${REST_OPTS.map(([v,l])=>`<button class="restopt${restSec()===v?" sel":""}" onclick="setRest(${v})">${l}</button>`).join("")}</div>`;
 
     html+=`<div class="padt"><div class="dfl">${dayWorkout.label||activeDay} <span style="font-size:13px;color:#555;font-weight:500">· ${fmtDate(weekDates[activeDay])}</span></div><div class="dfs">${dayWorkout.focus}${dayWorkout.assignedFrom?` <span style="color:#555">(moved from ${dayWorkout.assignedFrom})</span>`:""}</div></div>`;
 
@@ -1195,7 +1158,7 @@ function render(){
         ${vol>0&&!isSkipped?`<div class="vbadge">${vol.toLocaleString()}<br><span style="color:#555;font-weight:400">lbs vol</span></div>`:""}
       </div><div class="cb">`;
       if(!isSkipped){
-        html+=`<div class="sg" style="margin-bottom:6px"><div></div><div class="cl">Weight</div><div class="cl">Reps</div><div class="cl">Prev</div></div>`;
+        html+=`<div class="sg" style="margin-bottom:6px"><div></div><div class="cl">Weight</div><div class="cl">Reps</div><div class="cl" style="text-align:center">Last time</div></div>`;
         for(let si=0;si<ex.sets;si++){
           const e=dayLog[ei]?.[si]||{},p=prevEl?.[si]||{};
           const isUp=e.w&&p.w&&parseFloat(e.w)>parseFloat(p.w);
@@ -1203,7 +1166,7 @@ function render(){
             <div class="sn${e.w?" filled":""}">${si+1}</div>
             <input class="si" type="number" inputmode="decimal" placeholder="lbs" value="${e.w||""}" onchange="setSet('${activeDay}',${ei},${si},'w',this.value)">
             <input class="si" type="number" inputmode="decimal" placeholder="${reps[si]||"–"}" value="${e.r||""}" onchange="setSet('${activeDay}',${ei},${si},'r',this.value)">
-            <div class="pv${isUp?" up":""}">${p.w||"–"}${isUp?"↑":""}</div>
+            <div class="pv${isUp?" up":""}">${p.w?esc(p.w)+(p.r?"×"+esc(p.r):""):"–"}${isUp?" ↑":""}</div>
           </div>`;
         }
         html+=`<textarea class="ex-note" rows="1" placeholder="Notes for this exercise..." onchange="setExNote('${activeDay}',${ei},this.value)">${esc(note)}</textarea>`;
@@ -1279,15 +1242,10 @@ function render(){
     // ── TODAY'S NUTRIENT TOTAL ──
     {
       const nTargets=S.nutrientTargets||{};
-      const nutStatus=(S.macros||{}).nutStatus;
       const todayTotals=todaysNutrientTotals(activeDay);
-      html+=`<div class="card" style="padding:14px;margin-bottom:10px;border-color:#F0EDE555">
+      if(S.mealNutrients)html+=`<div class="card" style="padding:14px;margin-bottom:10px;border-color:#F0EDE555">
         <div class="sl" style="margin-bottom:4px;color:#F0EDE5">🧾 Today's Nutrient Total</div>
         <div style="font-size:11px;color:#888;margin-bottom:12px">Sums up whatever you've checked off today — handy for tracking sodium/potassium against a doctor's target.</div>
-        ${!S.mealNutrients?`
-          <button class="btng" onclick="calcMealNutrients()" ${nutStatus==="loading"?"disabled":""}>⚡ Calculate Nutrient Breakdown for My Meals</button>
-          ${nutStatus==="loading"?`<div class="ps loading">⏳ Estimating nutrients per meal...</div>`:""}
-        `:`
           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:12px">
             <div style="text-align:center;background:#1a1a1a;border-radius:8px;padding:10px 4px">
               <div style="font-size:16px;font-weight:800;color:#F0EDE5">${Math.round(todayTotals.calories)}</div>
@@ -1315,9 +1273,6 @@ function render(){
               </div>`;
             }).join("")}
           </div>
-          <button onclick="calcMealNutrients()" style="width:100%;padding:9px;border-radius:8px;border:1px solid #252525;background:#1a1a1a;color:#888;font-size:11px;font-weight:700;margin-bottom:12px" ${nutStatus==="loading"?"disabled":""}>↻ Recalculate Nutrient Breakdown</button>
-          ${nutStatus==="loading"?`<div class="ps loading" style="margin-bottom:12px">⏳ Estimating nutrients per meal...</div>`:""}
-        `}
         <div style="border-top:1px solid #1e1e1e;padding-top:12px">
           <div style="font-size:10px;font-weight:700;color:#888;letter-spacing:1px;text-transform:uppercase;margin-bottom:8px">🎯 Daily Limits (set by you or your doctor)</div>
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
@@ -1357,25 +1312,10 @@ function render(){
       </div>`;
     }
 
-    // ── MACRO CALCULATOR ──
-    const macros=S.macros||{};
-    const targets=macros.targets;
-    html+=`<div class="card" style="padding:14px;margin-bottom:10px;border-color:#F0EDE555">
-      <div class="sl" style="margin-bottom:4px;color:#F0EDE5">🧮 Macro Calculator</div>
-      <div style="font-size:11px;color:#888;margin-bottom:12px">AI-powered targets for your current goal</div>
-
-      <!-- Goal selector -->
-      <div style="font-size:9px;color:#555;text-transform:uppercase;letter-spacing:1px;margin-bottom:6px">Current Goal</div>
-      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;margin-bottom:14px">
-        ${[["recomp","Recomp","Build + lean"],["fatloss","Fat Loss","Cut"],["bulk","Lean Bulk","Build"]].map(([val,label,sub])=>{
-          const sel=(macros.goal||"recomp")===val;
-          return`<button onclick="setMacroGoal('${val}')" style="padding:10px 4px;border-radius:8px;border:1px solid ${sel?"#F0EDE5":"#252525"};background:${sel?"#F0EDE522":"#1a1a1a"};color:${sel?"#F0EDE5":"#888"};font-size:11px;font-weight:800;text-align:center">
-            <div>${label}</div><div style="font-size:8px;color:${sel?"#F0EDE599":"#555"};margin-top:2px;font-weight:400">${sub}</div>
-          </button>`;
-        }).join("")}
-      </div>
-
-      ${targets?`
+    // ── MACRO TARGETS (read-only; ask Claude to change them) ──
+    const targets=(S.macros||{}).targets;
+    if(targets)html+=`<div class="card" style="padding:14px;margin-bottom:10px;border-color:#F0EDE555">
+      <div class="sl" style="margin-bottom:8px;color:#F0EDE5">🎯 Daily Macro Targets</div>
         <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;margin-bottom:12px">
           <div style="text-align:center;background:#1a1a1a;border-radius:8px;padding:10px 4px">
             <div style="font-size:16px;font-weight:800;color:#F0EDE5">${targets.calories}</div>
@@ -1394,78 +1334,8 @@ function render(){
             <div style="font-size:8px;color:#555;text-transform:uppercase;letter-spacing:1px;margin-top:2px">Fat</div>
           </div>
         </div>
-        ${targets.note?`<div style="font-size:11px;color:#888;line-height:1.6;background:#1a1a1a;border-radius:8px;padding:10px 12px;margin-bottom:10px">${esc(targets.note)}</div>`:""}
-        <button onclick="calcMacroTargets()" style="width:100%;padding:10px;border-radius:8px;border:1px solid #252525;background:#1a1a1a;color:#888;font-size:11px;font-weight:700;margin-bottom:12px">↻ Recalculate Targets</button>
-      `:`
-        <button class="btng" onclick="calcMacroTargets()" style="margin-bottom:12px">⚡ Calculate My Macro Targets</button>
-      `}
-
-      ${macros.calcStatus==="loading"?`<div class="ps loading">⏳ AI calculating your targets...</div>`:""}
-
-      <!-- Food lookup -->
-      <div style="border-top:1px solid #1e1e1e;padding-top:12px">
-        <div style="font-size:10px;font-weight:700;color:#888;letter-spacing:1px;text-transform:uppercase;margin-bottom:8px">🔍 Food Macro Lookup</div>
-        <div style="display:flex;gap:6px;margin-bottom:8px">
-          <input type="text" id="foodLookup" placeholder="e.g. 6oz grilled chicken breast" value="${esc(macros.lookupText||"")}" onchange="S.macros=S.macros||{};S.macros.lookupText=this.value;saveS(S)" style="flex:1;font-size:12px;padding:9px 10px">
-          <button onclick="lookupFood(document.getElementById('foodLookup').value)" style="padding:9px 14px;border-radius:8px;border:none;background:#F0EDE5;color:#000;font-size:11px;font-weight:800;white-space:nowrap">Look Up</button>
-        </div>
-        ${macros.lookupStatus==="loading"?`<div class="ps loading">⏳ Looking up macros...</div>`:""}
-        ${macros.lookupResult?`
-          <div style="background:#1a1a1a;border-radius:8px;padding:12px;margin-top:8px">
-            <div style="font-size:12px;font-weight:700;color:#fff;margin-bottom:8px">${esc(macros.lookupResult.food)}</div>
-            <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px">
-              <div style="text-align:center"><div style="font-size:14px;font-weight:800;color:#F0EDE5">${macros.lookupResult.calories}</div><div style="font-size:8px;color:#555;text-transform:uppercase">kcal</div></div>
-              <div style="text-align:center"><div style="font-size:14px;font-weight:800;color:#4ade80">${macros.lookupResult.protein}g</div><div style="font-size:8px;color:#555;text-transform:uppercase">Protein</div></div>
-              <div style="text-align:center"><div style="font-size:14px;font-weight:800;color:#60a5fa">${macros.lookupResult.carbs}g</div><div style="font-size:8px;color:#555;text-transform:uppercase">Carbs</div></div>
-              <div style="text-align:center"><div style="font-size:14px;font-weight:800;color:#fbbf24">${macros.lookupResult.fat}g</div><div style="font-size:8px;color:#555;text-transform:uppercase">Fat</div></div>
-            </div>
-          </div>
-        `:""}
-      </div>
-
-      <!-- Meal plan analysis -->
-      <div style="border-top:1px solid #1e1e1e;padding-top:12px;margin-top:12px">
-        <div style="font-size:10px;font-weight:700;color:#888;letter-spacing:1px;text-transform:uppercase;margin-bottom:8px">📊 Analyze My Meal Plan</div>
-        <div style="font-size:11px;color:#888;margin-bottom:8px">AI totals up the macros in your current 6-meal plan and compares to your targets.</div>
-        <button onclick="analyzeMealPlan()" style="width:100%;padding:10px;border-radius:8px;border:1px solid #F0EDE5;background:transparent;color:#F0EDE5;font-size:11px;font-weight:700">Analyze Current Meal Plan</button>
-        ${macros.planStatus==="loading"?`<div class="ps loading" style="margin-top:8px">⏳ Adding up your meal plan...</div>`:""}
-        ${macros.planResult?`
-          <div style="background:#1a1a1a;border-radius:8px;padding:12px;margin-top:8px">
-            <div style="display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:6px;margin-bottom:10px">
-              <div style="text-align:center"><div style="font-size:14px;font-weight:800;color:#F0EDE5">${macros.planResult.calories}</div><div style="font-size:8px;color:#555;text-transform:uppercase">kcal</div></div>
-              <div style="text-align:center"><div style="font-size:14px;font-weight:800;color:#4ade80">${macros.planResult.protein}g</div><div style="font-size:8px;color:#555;text-transform:uppercase">Protein</div></div>
-              <div style="text-align:center"><div style="font-size:14px;font-weight:800;color:#60a5fa">${macros.planResult.carbs}g</div><div style="font-size:8px;color:#555;text-transform:uppercase">Carbs</div></div>
-              <div style="text-align:center"><div style="font-size:14px;font-weight:800;color:#fbbf24">${macros.planResult.fat}g</div><div style="font-size:8px;color:#555;text-transform:uppercase">Fat</div></div>
-            </div>
-            ${macros.planResult.analysis?`<div style="font-size:11px;color:#ccc;line-height:1.6">${esc(macros.planResult.analysis)}</div>`:""}
-          </div>
-        `:""}
-      </div>
-
-      <!-- Dining Out Assistant -->
-      <div style="border-top:1px solid #1e1e1e;padding-top:12px;margin-top:12px">
-        <div style="font-size:10px;font-weight:700;color:#888;letter-spacing:1px;text-transform:uppercase;margin-bottom:8px">🍽️ Dining Out — AI Menu Coach</div>
-        <div style="font-size:11px;color:#888;margin-bottom:10px">Date night? Team dinner? Tell AI where you're eating and it picks the best options for your macros — based on what you've already eaten today.</div>
-        <div style="display:flex;gap:6px;margin-bottom:8px">
-          <input type="text" id="diningInput" placeholder="e.g. Texas Roadhouse, sushi place, Tex-Mex..." value="${esc(macros.diningText||"")}" onchange="S.macros=S.macros||{};S.macros.diningText=this.value;saveS(S)" style="flex:1;font-size:12px;padding:9px 10px">
-        </div>
-        <div style="display:flex;gap:6px;margin-bottom:8px">
-          ${["Dinner","Lunch","Big meal — going all in"].map(occ=>{
-            const sel=(macros.diningOccasion||"Dinner")===occ;
-            return`<button onclick="S.macros=S.macros||{};S.macros.diningOccasion='${occ}';saveS(S);re()" style="flex:1;padding:8px 4px;border-radius:8px;border:1px solid ${sel?"#F0EDE5":"#252525"};background:${sel?"#F0EDE522":"#1a1a1a"};color:${sel?"#F0EDE5":"#888"};font-size:10px;font-weight:700">${occ}</button>`;
-          }).join("")}
-        </div>
-        <button onclick="diningCoach(document.getElementById('diningInput').value)" style="width:100%;padding:11px;border-radius:8px;border:none;background:#F0EDE5;color:#000;font-size:12px;font-weight:800">🍽️ What Should I Order?</button>
-        ${macros.diningStatus==="loading"?`<div class="ps loading" style="margin-top:8px">⏳ Checking the menu against your macros...</div>`:""}
-        ${macros.diningResult?`
-          <div style="background:#1a1a1a;border-radius:8px;padding:12px;margin-top:8px">
-            <div style="font-size:11px;color:#ccc;line-height:1.7;white-space:pre-wrap">${esc(macros.diningResult)}</div>
-          </div>
-        `:""}
-      </div>
-    </div>
-
-    <div class="card" style="padding:12px 14px">
+    </div>`;
+    html+=`<div class="card" style="padding:12px 14px">
       <div class="sl" style="margin-bottom:8px">Notes / Substitutions</div>
       <textarea rows="3" placeholder="Any swaps, skipped meals, or notes..." onchange="setNote(this.value)">${esc(mealData.notes||"")}</textarea>
     </div></div>`;
@@ -1480,18 +1350,20 @@ function render(){
     html+=`<div class="secpad">
       <div class="card" style="padding:14px;margin-bottom:14px">
         <div class="sl">⚖️ Body Weight — Week ${S.week}</div>
-        <div style="display:flex;align-items:center;gap:10px;margin-bottom:14px">
-          <input type="number" inputmode="decimal" placeholder="lbs" value="${S.bodyweight[W]||""}" onchange="setBW(this.value)"
-            style="flex:1;background:#1a1a1a;border:1px solid #252525;border-radius:8px;padding:10px 12px;color:#fff;font-size:18px;font-weight:800;outline:none;-webkit-appearance:none">
-          <div style="font-size:11px;color:#555">this week</div>
-        </div>
+        ${(()=>{const days=weekDailyBW(S.week),today=localDayStr(new Date()),n=days.filter(x=>x.v).length,prev=S.bodyweight[wk(S.week-1)],cur=S.bodyweight[W];
+          return`<div style="display:flex;align-items:baseline;gap:8px;margin-bottom:10px">
+            <div style="font-size:28px;font-weight:800;color:#fff">${cur??"–"}</div>
+            <div style="font-size:11px;color:#888">${n?`week average · ${n} weigh-in${n>1?"s":""}`:"weigh in each morning"}${cur&&prev?` · <span style="color:${cur-prev<=0?"#4ade80":"#f87171"}">${cur-prev>0?"+":""}${Math.round((cur-prev)*10)/10} vs last week</span>`:""}</div>
+          </div>
+          <div class="bwdays">${days.map(x=>`<label class="bwday${x.date===today?" today":""}"><span>${x.k}</span><input type="number" inputmode="decimal" placeholder="–" value="${x.v??""}" onchange="setDailyBW('${x.date}',this.value)"></label>`).join("")}</div>
+          ${!n&&cur?`<div style="font-size:10px;color:#555;margin-bottom:12px">${cur} lbs was entered as this week's single weight. Daily weigh-ins will replace it with an average.</div>`:""}`;})()}
         ${bwEntries.length>=2?`
           <div style="margin-bottom:10px">${lineChart(bwEntries.map(([w,v])=>({week:+w.slice(1),weight:v})))}</div>
           <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px">
             <div style="text-align:center;background:#1a1a1a;border-radius:8px;padding:8px"><div style="font-size:16px;font-weight:800;color:#F0EDE5">${bwEntries[0][1]}</div><div style="font-size:9px;color:#555;text-transform:uppercase">Start</div></div>
             <div style="text-align:center;background:#1a1a1a;border-radius:8px;padding:8px"><div style="font-size:16px;font-weight:800;color:#fff">${latestBW}</div><div style="font-size:9px;color:#555;text-transform:uppercase">Current</div></div>
             <div style="text-align:center;background:#1a1a1a;border-radius:8px;padding:8px"><div style="font-size:16px;font-weight:800;color:${latestBW-bwEntries[0][1]<=0?"#4ade80":"#f87171"}">${latestBW-bwEntries[0][1]>0?"+":""}${(latestBW-bwEntries[0][1]).toFixed(1)}</div><div style="font-size:9px;color:#555;text-transform:uppercase">Change</div></div>
-          </div>`:`<div class="empty" style="padding:8px 0">Log weight each week to track trend</div>`}
+          </div>`:`<div class="empty" style="padding:8px 0">Weigh in a few mornings a week to see your trend</div>`}
       </div>
 
       <!-- Tape Measurements -->
@@ -1666,68 +1538,13 @@ function render(){
   }
 
   // ── ANALYTICS ──
-  // ── COACH ──
-  if(activeTab==="coach"){
-    html+=`<div style="display:flex;flex-direction:column;height:calc(100vh - 200px);min-height:400px">
-      <div style="padding:12px 16px 8px;display:flex;justify-content:space-between;align-items:center">
-        <div>
-          <div style="font-size:14px;font-weight:800;color:#fff">🗣️ Your Coach</div>
-          <div style="font-size:10px;color:#888;margin-top:2px">Knows your program, meals, macros & today's progress</div>
-        </div>
-        ${coachChat.length?`<button onclick="clearCoachChat()" style="padding:6px 12px;border-radius:8px;border:1px solid #252525;background:#1a1a1a;color:#666;font-size:10px;font-weight:700">Clear</button>`:""}
-      </div>
-
-      <div id="coachMsgs" style="flex:1;overflow-y:auto;padding:8px 16px">
-        ${!coachChat.length?`
-          <div style="text-align:center;padding:24px 12px">
-            <div style="font-size:32px;margin-bottom:10px">💪</div>
-            <div style="font-size:13px;font-weight:700;color:#ccc;margin-bottom:6px">Ask me anything, ${P().name.split(" ")[0]}</div>
-            <div style="font-size:11px;color:#666;line-height:1.6;margin-bottom:16px">I know your program, what you've eaten today, your macros, and your training data. You can also send photos — meals, form checks, the scale. Real-time coaching, whenever you need it.</div>
-            <div style="display:flex;flex-direction:column;gap:6px">
-              ${[
-                "I'm eating out tonight — what should I order?",
-                "Should I skip a meal if I'm behind today?",
-                "What time should I eat Meal 6?",
-                "I'm sore — should I still train tomorrow?",
-                "How am I progressing so far?"
-              ].map(q=>`<button onclick="coachQuick('${q.replace(/'/g,"\\'")}')" style="padding:10px 12px;border-radius:10px;border:1px solid #252525;background:#131313;color:#888;font-size:11px;text-align:left">${q}</button>`).join("")}
-            </div>
-          </div>
-        `:coachChat.map(m=>`
-          <div style="display:flex;justify-content:${m.role==="user"?"flex-end":"flex-start"};margin-bottom:10px">
-            <div style="max-width:85%;padding:10px 14px;border-radius:${m.role==="user"?"14px 14px 4px 14px":"14px 14px 14px 4px"};background:${m.role==="user"?"#F0EDE5":"#1a1a1a"};color:${m.role==="user"?"#000":"#ccc"};font-size:12px;line-height:1.6;white-space:pre-wrap;font-weight:${m.role==="user"?"600":"400"}">${m.img?`<img src="${m.img}" style="max-width:100%;border-radius:8px;margin-bottom:6px;display:block">`:""}${esc(m.content)}</div>
-          </div>
-        `).join("")}
-        ${coachLoading?`<div style="display:flex;justify-content:flex-start;margin-bottom:10px"><div style="padding:10px 16px;border-radius:14px 14px 14px 4px;background:#1a1a1a;color:#666;font-size:12px">Coach is thinking...</div></div>`:""}
-      </div>
-
-      ${coachImg?`
-      <div style="padding:8px 16px 0;background:#111;display:flex;align-items:center;gap:8px">
-        <img src="${coachImg.dataUrl}" style="width:52px;height:52px;object-fit:cover;border-radius:8px;border:1px solid #252525">
-        <span style="font-size:10px;color:#888;flex:1">Photo attached — ask about the meal, your form, anything</span>
-        <button onclick="coachImg=null;re()" style="background:none;border:none;color:#666;font-size:14px;padding:6px">✕</button>
-      </div>`:""}
-      <div style="padding:10px 16px;border-top:1px solid #1e1e1e;background:#111;display:flex;gap:8px;align-items:center">
-        <input type="file" id="coachImgInput" accept="image/*" style="display:none" onchange="onCoachImagePick(event)">
-        <button onclick="document.getElementById('coachImgInput').click()" style="width:44px;height:44px;border-radius:50%;border:1px solid #252525;background:#1a1a1a;color:#F0EDE5;font-size:17px;flex-shrink:0">📷</button>
-        <input type="text" id="coachInput" placeholder="Message your coach..." onkeydown="if(event.key==='Enter')sendCoachMsg()"
-          style="flex:1;background:#1a1a1a;border:1px solid #252525;border-radius:22px;padding:11px 16px;color:#fff;font-size:13px;outline:none">
-        <button onclick="sendCoachMsg()" ${coachLoading?"disabled":""} style="width:44px;height:44px;border-radius:50%;border:none;background:#F0EDE5;color:#000;font-size:16px;font-weight:800;flex-shrink:0;opacity:${coachLoading?"0.5":"1"}">↑</button>
-      </div>
-    </div>`;
-  }
-
-  // ── ANALYTICS ──
   if(activeTab==="analytics"){
     html+=`<div class="secpad">
       <div class="tabs" style="margin-bottom:14px">
         <button class="tab${aView==="overview"?" active":""}" onclick="setAView('overview')">Overview</button>
         <button class="tab${aView==="exercise"?" active":""}" onclick="setAView('exercise')">By Exercise</button>
       </div>
-      <div class="aic">
-        <div class="aih"><div class="ail">⚡ AI Coach</div><button class="aib" onclick="doInsight()">Analyze</button></div>
-        <div class="ait${insightTxt?" ld":""}">${esc(insightTxt)||"Tap Analyze to get coaching feedback on your data."}</div>
-      </div>`;
+`;
 
     if(aView==="overview"){
       const totalV=vols.reduce((s,v)=>s+v.vol,0);
@@ -1780,7 +1597,8 @@ function render(){
     const W2=wk(S.week);
     html+=`<div class="secpad">
       <div style="font-size:14px;font-weight:800;color:#fff;margin-bottom:3px">Weekly Trainer Report</div>
-      <div style="font-size:11px;color:#888;margin-bottom:14px">AI builds your full report from workouts, meals, supplements, steps, and recovery data.</div>
+      <div style="font-size:11px;color:#888;margin-bottom:14px">Your weekly history and a report built from your workouts, meals, supplements, steps and recovery.</div>
+      ${summaryCard()}
       <div class="card" style="padding:14px;margin-bottom:14px">
         <div class="sl">Meal Compliance — Week ${S.week}</div>
         ${DAYS.map(d=>{const dm=(S.meals[W2]||{})[d]||{},checked=MEALS.filter((_,i)=>dm[i]).length,pct=Math.round(checked/MEALS.length*100);
@@ -1791,20 +1609,19 @@ function render(){
           return`<div class="crow"><div class="cday">${d}</div><div class="cbg"><div class="cfill" style="width:${pct}%;background:${pct===100?"#4ade80":pct>=66?G:"#f87171"}"></div></div><div class="ccnt">${checked}/${SUPPS.length}</div></div>`;
         }).join("")}
       </div>
-      <button class="btng" onclick="doReport()" ${reportTxt==="Generating..."?"disabled":""}>⚡ Generate Week ${S.week} Report</button>
-      ${reportTxt&&reportTxt!=="Generating..."?`
+      <button class="btng" onclick="doReport()" >📝 Build Week ${S.week} Report</button>
+      ${reportTxt?`
         <div class="rpt-prev"><div class="sl">Report Preview</div><div class="rpt-txt">${esc(reportTxt)}</div></div>
         <button class="wa-btn" onclick="shareWhatsApp()">💬 Share via WhatsApp</button>
         <button class="btno" onclick="exportPDF()">📄 Download Report (HTML)</button>`:""}
-      ${reportTxt==="Generating..."?`<div style="text-align:center;padding:20px;color:#888;font-size:12px">Generating your report...</div>`:""}
     </div>`;
   }
 
   // ── SETTINGS ──
   if(activeTab==="settings"){
     html+=`<div class="secpad">
-      <div style="font-size:14px;font-weight:800;color:#fff;margin-bottom:4px">Update Your Plan</div>
-      <div style="font-size:11px;color:#888;margin-bottom:18px">When your trainer sends a new plan via PDF or WhatsApp, update it here. Your logged data is never lost.</div>
+      <div style="font-size:14px;font-weight:800;color:#fff;margin-bottom:4px">Settings</div>
+      <div style="font-size:11px;color:#888;margin-bottom:18px">Your profile, current plan and backups.</div>
 
       <div class="ss"><div class="ss-title">👤 My Profile</div>
       <div class="card" style="padding:14px">
@@ -1817,46 +1634,8 @@ function render(){
         </div>
       </div></div>
 
-      <div class="ss"><div class="ss-title">📋 Workout Plan</div>
-      <div class="card" style="padding:14px">
-        <div style="background:#1a1a1a;border:1px solid ${S.mode==="gym"?"#F0EDE5":"#60a5fa"};border-radius:8px;padding:10px 12px;margin-bottom:10px">
-          <div style="font-size:10px;color:#888;text-transform:uppercase;letter-spacing:1px;margin-bottom:3px">Uploading for</div>
-          <div style="font-size:13px;font-weight:800;color:${S.mode==="gym"?"#F0EDE5":"#60a5fa"}">${S.mode==="gym"?"🏋️ Gym Edition":"🏠 Home Edition"}</div>
-          <div style="font-size:10px;color:#777;margin-top:5px;line-height:1.5">This replaces your <strong>${S.mode==="gym"?"Gym":"Home"}</strong> program only. Switch modes in the header to upload your ${S.mode==="gym"?"Home":"Gym"} plan separately.</div>
-        </div>
-        <div style="font-size:11px;color:#888;margin-bottom:10px;line-height:1.5">Upload a PDF from your trainer or paste the plan as text.</div>
-        <label style="display:block;padding:11px;border-radius:8px;border:1px dashed #333;background:#1a1a1a;color:#888;font-size:11px;font-weight:700;text-align:center;cursor:pointer;margin-bottom:8px">
-          📄 Upload Workout PDF
-          <input type="file" accept=".pdf,application/pdf" style="display:none" onchange="handlePDFUpload(this,'workout')">
-        </label>
-        <div style="text-align:center;font-size:10px;color:#444;margin-bottom:8px">— or paste text below —</div>
-        <textarea class="plan-ta" id="workoutTA" placeholder="Mon Back / Biceps&#10;1. Lat Pull Down 4x20,15,10,10&#10;2. Bent Over Row 4x15,10,10,8&#10;..." onchange="workoutPasteText=this.value">${workoutPasteText}</textarea>
-        ${parseStatus==="loading-workout"?`<div class="ps loading">⏳ Reading your plan...</div>`:""}
-        ${parseStatus==="err-workout"?`<div class="ps err">❌ Couldn't parse. Make sure it includes day labels and exercises with sets/reps.</div>`:""}
-        ${parsedPlan&&parseStatus==="ok-workout"?`
-          <div class="ps ok">✅ ${Object.keys(parsedPlan).length} days detected — review below then Apply.</div>
-          <div class="pp">${Object.entries(parsedPlan).map(([d,v])=>`<div class="ppd">${esc(d)} — ${esc(v.focus)}</div>${v.exercises.map(ex=>`<div class="ppe">· ${esc(ex.name)} ${ex.sets}×${esc(ex.reps)}</div>`).join("")}`).join("")}</div>
-          <button class="btng" style="margin-top:12px" onclick="applyWorkoutPlan()">✅ Apply Workout Plan</button>`:""}
-        ${!parsedPlan&&parseStatus!=="loading-workout"?`<button class="btng" style="margin-top:10px" onclick="parseWorkoutPlan(document.getElementById('workoutTA')?.value||workoutPasteText)">⚡ Parse Workout Plan</button>`:""}
-      </div></div>
-
-      <div class="ss"><div class="ss-title">🍗 Meal Plan</div>
-      <div class="card" style="padding:14px">
-        <div style="font-size:11px;color:#888;margin-bottom:10px;line-height:1.5">Upload a PDF or paste your updated meal plan.</div>
-        <label style="display:block;padding:11px;border-radius:8px;border:1px dashed #333;background:#1a1a1a;color:#888;font-size:11px;font-weight:700;text-align:center;cursor:pointer;margin-bottom:8px">
-          📄 Upload Meal Plan PDF
-          <input type="file" accept=".pdf,application/pdf" style="display:none" onchange="handlePDFUpload(this,'meal')">
-        </label>
-        <div style="text-align:center;font-size:10px;color:#444;margin-bottom:8px">— or paste text below —</div>
-        <textarea class="plan-ta" id="mealTA" placeholder="Meal One (Pre Workout A.M.)&#10;- Egg White 160g&#10;- Whole Egg 2&#10;..." onchange="mealPasteText=this.value">${mealPasteText}</textarea>
-        ${parseStatus==="loading-meal"?`<div class="ps loading">⏳ Reading your meal plan...</div>`:""}
-        ${parseStatus==="err-meal"?`<div class="ps err">❌ Couldn't parse. Make sure it lists meals with food items and quantities.</div>`:""}
-        ${parsedMeals&&parseStatus==="ok-meal"?`
-          <div class="ps ok">✅ ${parsedMeals.length} meals detected — review below then Apply.</div>
-          <div class="pp">${parsedMeals.map(m=>`<div class="ppd">${esc(m.name)}</div>${m.items.map(i=>`<div class="ppe">· ${esc(i)}</div>`).join("")}`).join("")}</div>
-          <button class="btng" style="margin-top:12px" onclick="applyMealPlan()">✅ Apply Meal Plan</button>`:""}
-        ${!parsedMeals&&parseStatus!=="loading-meal"?`<button class="btng" style="margin-top:10px" onclick="parseMealPlan(document.getElementById('mealTA')?.value||mealPasteText)">⚡ Parse Meal Plan</button>`:""}
-      </div></div>
+      <div class="ss"><div class="ss-title">📋 Changing Your Plan</div>
+      <div class="card" style="padding:14px;font-size:11px;color:#888;line-height:1.6">When your trainer sends a new workout or meal plan, send it to Claude and it will update the app for you. Your logged data is never lost.</div></div>
 
       <div class="ss"><div class="ss-title">📌 Current Active Plan</div>
       <div class="card" style="padding:14px">
@@ -1894,7 +1673,7 @@ function render(){
     </div>`;
   }
 
-  html+=`<div style="padding:14px 16px 0;font-size:10px;color:#222;text-align:center">+2.5–5 lbs/week · 60s rest · Mind-to-muscle every rep</div>`;
+  html+=`<div style="padding:14px 16px 0;font-size:10px;color:#222;text-align:center">+2.5–5 lbs/week · ${restSec()?REST_OPTS.find(o=>o[0]===restSec())?.[1]+" rest":"no rest timer"} · Mind-to-muscle every rep</div>`;
   app.innerHTML=html;
 }
 
@@ -1904,7 +1683,6 @@ function render(){
 function resetAllData(){
   [KEY,...OLD_KEYS].forEach(k=>{try{localStorage.removeItem(k);}catch{}});
   S.logs={};S.meals={};S.bodyweight={};S.measurements={};S.checkins={};S.water={};S.missed={};S.supps={};S.steps={};S.exnotes={};S.wtimes={};S.exskip={};S.macros={};S.coachChat={};S.mealNutrients=null;
-  coachChat=[];
   saveS(S);re();
 }
 function chWeek(d){S.week=Math.max(1,S.week+d);saveS(S);re();}
@@ -1917,7 +1695,7 @@ function setSet(day,ei,si,field,val){
   if(!S.logs[w][day][ei])S.logs[w][day][ei]={};if(!S.logs[w][day][ei][si])S.logs[w][day][ei][si]={};
   S.logs[w][day][ei][si][field]=val;saveS(S);
   if(field==="w"&&val)startTimer();
-  re();
+  reSoft();
 }
 function setExNote(day,ei,val){
   const w=wk(S.week);
@@ -1947,6 +1725,18 @@ function setCheckin(field,val){
   S.checkins[w][activeDay][field]=val;saveS(S);re();
 }
 function setBW(val){const w=wk(S.week);S.bodyweight[w]=parseFloat(val)||null;saveS(S);}
+// Daily weigh-ins: the week's bodyweight is the average of that week's weigh-ins,
+// so a single heavy or light morning doesn't hide or fake a plateau.
+function weekDailyBW(n){const d=getWeekDates(n);return ALLDAYS.map(k=>({k,date:localDayStr(d[k]),v:S.dailyBW?.[localDayStr(d[k])]??null}));}
+function setDailyBW(date,val){
+  if(!S.dailyBW)S.dailyBW={};
+  const v=parseFloat(val);
+  if(v>0)S.dailyBW[date]=Math.round(v*10)/10;else delete S.dailyBW[date];
+  const [y,m,dd]=date.split("-").map(Number),n=weekOf(new Date(y,m-1,dd)),vals=weekDailyBW(n).map(x=>x.v).filter(x=>x);
+  S.bodyweight[wk(n)]=vals.length?Math.round(vals.reduce((a,b)=>a+b,0)/vals.length*10)/10:null;
+  if(!S.bodyweight[wk(n)])delete S.bodyweight[wk(n)];
+  saveS(S);reSoft();
+}
 function toggleMissed(day){
   const w=wk(S.week);if(!S.missed[w])S.missed[w]={};
   if(S.missed[w][day])delete S.missed[w][day];else S.missed[w][day]={reason:""};
@@ -1970,193 +1760,6 @@ function setRecovery(day,field,val){
   saveS(S);re();
 }
 function togglePR(id){prOpen=prOpen===id?null:id;re();}
-
-// ── AI Coach Chat ─────────────────────────────────────────────────────────────
-// Coach conversation history is persisted into S (localStorage), keyed by
-// today's calendar date, so it survives app reloads / backgrounding and only
-// resets on a new day — instead of living in a plain JS variable that wiped
-// itself every time the page reloaded.
-function todayKey(){ return new Date().toISOString().slice(0,10); }
-function loadCoachChat(){ return (S.coachChat && S.coachChat[todayKey()]) || []; }
-function saveCoachChat(){
-  if(!S.coachChat)S.coachChat={};
-  // Strip photo data URLs before persisting — they bloat localStorage. Keep a marker.
-  S.coachChat[todayKey()]=coachChat.map(m=>m.img?{role:m.role,content:(m.content||"")+" [photo]"}:{role:m.role,content:m.content});
-  // Prune history older than 7 days — otherwise this grows without bound
-  const cutoff=new Date();cutoff.setDate(cutoff.getDate()-7);
-  const cutoffKey=cutoff.toISOString().slice(0,10);
-  Object.keys(S.coachChat).forEach(k=>{if(k<cutoffKey)delete S.coachChat[k];});
-  saveS(S);
-}
-function buildCoachContext(){
-  const w=wk(S.week);
-  const now=new Date();
-  const gains=allGains();
-  const vols=weeklyVols();
-  const bwE=Object.entries(S.bodyweight||{}).sort((a,b)=>+a[0].slice(1)-+b[0].slice(1));
-  const latestBW=bwE.length?bwE[bwE.length-1][1]:null;
-  const targets=S.macros?.targets;
-  const goal=S.macros?.goal||"recomp";
-  // Today's meals eaten
-  const todayDayKey=["Sun","Mon","Tue","Wed","Thu","Fri","Sat"][now.getDay()];
-  const todayMeals=S.meals[w]?.[todayDayKey]||{};
-  const eaten=MEALS.filter((_,i)=>todayMeals[i]).map(m=>m.name);
-  const notEaten=MEALS.filter((_,i)=>!todayMeals[i]).map(m=>m.name);
-  // Today's ACTUAL logged sets/weights (not just a count) — lets the coach say
-  // things like "you did 135lbs on bench" instead of just "you logged something"
-  const todayLog=S.logs[w]?.[todayDayKey];
-  const todayProg=getDayWorkout(todayDayKey);
-  let todayWorkout="No workout logged today";
-  if(todayLog&&todayProg){
-    const lines=todayProg.exercises.map((ex,ei)=>{
-      const el=todayLog[ei];if(!el||!Object.values(el).some(s=>s.w))return null;
-      return `${ex.name}: ${Object.values(el).map(s=>`${s.w||"?"}x${s.r||"?"}`).join(", ")}`;
-    }).filter(Boolean);
-    if(lines.length)todayWorkout=`Today's workout so far (${todayProg.label}):\n${lines.join("\n")}`;
-  }
-  // Recent check-in
-  const ci=S.checkins[w]?.[todayDayKey]||{};
-  // Water
-  const water=S.water[w]?.[todayDayKey]||0;
-  // Sodium/potassium (only available once per-meal breakdown has been calculated)
-  const nTotals=todaysNutrientTotals(todayDayKey);
-  const nTargets=S.nutrientTargets||{};
-  // This week's PRs + plateaus
-  const allPRs=getPRs();
-  const prsThisWeek=allPRs.filter(pr=>pr.week===S.week);
-  const plateaus=gains.filter(g=>g.pct<=0).slice(0,3);
-  // Bodyweight trend
-  const bwTrend=bwE.length>=2?`${bwE[0][1]}lbs → ${latestBW}lbs (${(latestBW-bwE[0][1])>0?"+":""}${(latestBW-bwE[0][1]).toFixed(1)}lbs since Week ${+bwE[0][0].slice(1)})`:null;
-  // Tape measurements (monthly) — latest + notable changes since first entry
-  const measE=measEntries();
-  const latestMeas=measE.length?measE[measE.length-1][1]:null;
-  let measLine="";
-  if(latestMeas){
-    const parts=MEAS_FIELDS.filter(([k])=>latestMeas[k]).map(([k,label])=>`${label} ${latestMeas[k]}in`);
-    if(parts.length){
-      measLine=`- Tape measurements (${ymLabel(measE[measE.length-1][0])}): ${parts.join(", ")}`;
-      if(measE.length>=2){
-        const firstM=measE[0][1],chg=[];
-        for(const[k,label]of MEAS_FIELDS){
-          if(firstM[k]&&latestMeas[k]){const d=latestMeas[k]-firstM[k];if(Math.abs(d)>=0.25)chg.push(`${label} ${d>0?"+":""}${d.toFixed(1)}in`);}
-        }
-        if(chg.length)measLine+=` — change since ${ymLabel(measE[0][0])}: ${chg.join(", ")}`;
-      }
-    }
-  }
-  // Missed workout pattern (recent)
-  const missedEntries=[];
-  Object.entries(S.missed||{}).forEach(([mw,days])=>Object.entries(days).forEach(([d,v])=>{if(v)missedEntries.push({week:+mw.slice(1),day:d});}));
-  const recentMissed=missedEntries.filter(m=>m.week>=S.week-2);
-  // Weekly step average (this week)
-  const weekSteps=DAYS.map(d=>S.steps[w]?.[d]).filter(Boolean);
-  const avgStepsThisWeek=weekSteps.length?Math.round(weekSteps.reduce((a,b)=>a+b,0)/weekSteps.length):null;
-
-  return `CONTEXT ABOUT ${P().name.toUpperCase()}:
-- ${P().name}, ${pHeight()}${latestBW?", "+latestBW+" lbs":", started at "+P().startWeight+" lbs"}, trains ${P().schedule} Mon-Fri
-- Program: Progress Not Perfection (${S.mode==="gym"?"Gym":"Home"} Edition), Week ${S.week}, progressive overload
-- Goal: ${goal==="recomp"?"body recomposition":goal==="fatloss"?"fat loss":"lean bulk"}
-${targets?`- Daily targets: ${targets.calories} kcal, ${targets.protein}g protein, ${targets.carbs}g carbs, ${targets.fat}g fat`:""}
-${nTotals&&(nTargets.sodium||nTargets.potassium)?`- Today's sodium: ${Math.round(nTotals.sodium)}mg${nTargets.sodium?` (target ${nTargets.sodium}mg)`:""}. Today's potassium: ${Math.round(nTotals.potassium)}mg${nTargets.potassium?` (target ${nTargets.potassium}mg)`:""}`:""}
-- Today is ${now.toLocaleDateString("en-US",{weekday:"long",month:"long",day:"numeric"})}, current device time: ${now.toLocaleTimeString("en-US",{hour:"numeric",minute:"2-digit"})}
-- Bedtime target: ${P().bedtime}
-- MEALS EATEN TODAY: ${eaten.length?eaten.join(", "):"none checked off yet"}
-- MEALS REMAINING: ${notEaten.length?notEaten.join(", "):"all done"}
-- Water today: ${water}/16 cups
-- ${todayWorkout}
-${ci.energy?`- Today's check-in: energy ${ci.energy}/5, soreness ${ci.soreness||"–"}/5, sleep ${ci.sleep||"–"}hrs`:""}
-- Weeks logged: ${vols.length}. Top strength gains overall: ${gains.slice(0,3).map(g=>`${g.name} +${g.pct}%`).join(", ")||"none yet"}
-${prsThisWeek.length?`- PRs set THIS WEEK: ${prsThisWeek.map(pr=>`${pr.name} ${pr.weight}lbs`).join(", ")}`:""}
-${plateaus.length?`- Possible plateaus (no gain over logged history): ${plateaus.map(g=>g.name).join(", ")}`:""}
-${bwTrend?`- Bodyweight trend: ${bwTrend}`:""}
-${measLine}
-${recentMissed.length?`- Missed ${recentMissed.length} workout${recentMissed.length===1?"":"s"} in the last 2 weeks (${recentMissed.map(m=>`Wk${m.week} ${m.day}`).join(", ")})`:""}
-${avgStepsThisWeek?`- Avg steps this week so far: ${avgStepsThisWeek.toLocaleString()}/day (goal ${STEP_GOAL.toLocaleString()})`:""}
-- His meal plan: ${MEALS.map((m,i)=>`Meal ${i+1}: ${m.items.join(", ")}`).join(" | ")}
-
-You are ${P().name}'s personal coach in the Progress Not Perfection app. Be direct, practical, motivating but not cheesy. Give specific numbers when relevant — you now have his actual logged weights/reps for today, this week's PRs, plateaus, bodyweight trend, tape-measurement changes, missed-workout pattern, and step average, so use them instead of speaking in generalities. Keep answers SHORT — 2-5 sentences unless he asks for detail. If he mentions a time-sensitive situation, use the device time above. Never suggest staying up past their bedtime. If he asks about sodium or potassium and no data is shown above, tell him to calculate the nutrient breakdown in the Meals tab first.`;
-}
-
-// Downscale picked photos to max 1024px JPEG so payloads stay light
-function onCoachImagePick(e){
-  const f=e.target.files&&e.target.files[0];
-  e.target.value="";
-  if(!f)return;
-  const url=URL.createObjectURL(f);
-  const img=new Image();
-  img.onload=()=>{
-    const max=1024,scale=Math.min(1,max/Math.max(img.width,img.height));
-    const w=Math.max(1,Math.round(img.width*scale)),h=Math.max(1,Math.round(img.height*scale));
-    const c=document.createElement("canvas");c.width=w;c.height=h;
-    c.getContext("2d").drawImage(img,0,0,w,h);
-    URL.revokeObjectURL(url);
-    coachImg={dataUrl:c.toDataURL("image/jpeg",0.8)};
-    re();
-    const inp=document.getElementById("coachInput");if(inp)inp.focus();
-  };
-  img.onerror=()=>{URL.revokeObjectURL(url);alert("Couldn't read that photo — try another one.");};
-  img.src=url;
-}
-async function sendCoachMsg(){
-  const input=document.getElementById("coachInput");
-  const msg=input?input.value.trim():"";
-  if((!msg&&!coachImg)||coachLoading)return;
-  // Older photo attachments become text notes — only the newest photo rides along to the API
-  coachChat.forEach(m=>{if(m.img){m.content=((m.content||"").replace(/ ?📷( Photo)?$/,"")+" 📷 [photo]").trim();delete m.img;}});
-  const newMsg={role:"user",content:msg};
-  if(coachImg){newMsg.img=coachImg.dataUrl;newMsg.content=msg?msg+" 📷":"📷 Photo";}
-  coachChat.push(newMsg);
-  coachImg=null;
-  saveCoachChat();
-  coachLoading=true;
-  if(input)input.value="";
-  re();
-  scrollCoach();
-  try{
-    const messages=[
-      {role:"user",content:buildCoachContext()+"\n\nConversation starts now."},
-      {role:"assistant",content:"Got it. I'm ready to coach — what's up?"},
-      ...coachChat.map(m=>{
-        if(!m.img)return{role:m.role,content:m.content};
-        const blocks=[];
-        const txt=(m.content||"").replace(/ ?📷( Photo)?$/,"").trim();
-        if(txt)blocks.push({type:"text",text:txt});
-        blocks.push({type:"image",source:{type:"base64",media_type:"image/jpeg",data:m.img.split(",")[1]}});
-        if(!txt)blocks.push({type:"text",text:"What's your coaching take on this photo?"});
-        return{role:m.role,content:blocks};
-      })
-    ];
-    const r=await fetch(AI_URL,{
-      method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({model:"claude-sonnet-4-6",max_tokens:1000,messages})
-    });
-    const d=await r.json();
-    const reply=d.content?.[0]?.text||"Couldn't reach your coach — check connection.";
-    coachChat.push({role:"assistant",content:reply});
-  }catch{
-    coachChat.push({role:"assistant",content:"Connection issue — try again in a moment."});
-  }
-  saveCoachChat();
-  coachLoading=false;
-  re();
-  scrollCoach();
-}
-function scrollCoach(){
-  setTimeout(()=>{
-    const box=document.getElementById("coachMsgs");
-    if(box)box.scrollTop=box.scrollHeight;
-  },50);
-}
-function clearCoachChat(){
-  if(coachChat.length&&!confirm("Clear this conversation?"))return;
-  coachChat=[];
-  saveCoachChat();
-  re();
-}
-function coachQuick(msg){
-  const input=document.getElementById("coachInput");
-  if(input){input.value=msg;sendCoachMsg();}
-}
 
 // ── Backup & Restore ──────────────────────────────────────────────────────────
 function daysSinceBackup(){
@@ -2190,7 +1793,6 @@ function importData(input){
       if(!data.logs&&!data.week)throw new Error("Not a valid backup");
       if(!confirm(`Restore backup from ${backup.exportedAt?new Date(backup.exportedAt).toLocaleDateString():"unknown date"}? This replaces ALL current data.`))return;
       S={...def(),...data};
-      coachChat=loadCoachChat(); // refresh module-level chat so the next message doesn't overwrite imported history
       saveS(S);
       alert("✅ Backup restored! All your data is back.");
       re();
