@@ -676,7 +676,7 @@ function shareWhatsApp(){
 function setNutrientTarget(field,val){
   S.nutrientTargets=S.nutrientTargets||{};
   S.nutrientTargets[field]=val?parseFloat(val):null;
-  saveS(S);re();
+  saveS(S);reSoft();
 }
 // Sums calories/protein/carbs/fat/sodium/potassium across only the meals
 // actually checked off today, using the cached per-meal breakdown.
@@ -721,7 +721,7 @@ function setMeas(field,val){
   const v=parseFloat(val);
   if(v>0)m[field]=Math.round(v*10)/10;else delete m[field];
   if(!Object.keys(m).length)delete all[measYM];
-  saveS(S);re();
+  saveS(S);reSoft();
 }
 function measEntries(){return Object.entries(S.measurements||{}).sort((a,b)=>a[0]<b[0]?-1:1);}
 function measChart(pts){
@@ -913,7 +913,13 @@ function summaryCard(){
 // ── State ─────────────────────────────────────────────────────────────────────
 autoSaveSummaries();
 let activeTab="log",activeDay="Mon",aView="overview",selEx=null,recDay="Mon",prOpen=null;
-function re(){document.getElementById("app").innerHTML="";render();if(typeof wtIsRunning==="function"&&wtIsRunning())wtTick();}
+function re(){const y=window.scrollY;document.getElementById("app").innerHTML="";render();window.scrollTo(0,y);if(typeof wtIsRunning==="function"&&wtIsRunning())wtTick();}
+// Redraw only once the person has stopped typing. Redrawing while they move from one
+// number box to the next destroyed the box they had just tapped, so what they typed there vanished.
+let reWaiting=false;
+function isField(el){return !!el&&/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName);}
+function reSoft(){setTimeout(()=>{if(isField(document.activeElement)){reWaiting=true;return;}reWaiting=false;re();},0);}
+document.addEventListener("focusout",()=>{if(reWaiting)reSoft();});
 
 // ── Render ────────────────────────────────────────────────────────────────────
 function render(){
@@ -1673,7 +1679,7 @@ function setSet(day,ei,si,field,val){
   if(!S.logs[w][day][ei])S.logs[w][day][ei]={};if(!S.logs[w][day][ei][si])S.logs[w][day][ei][si]={};
   S.logs[w][day][ei][si][field]=val;saveS(S);
   if(field==="w"&&val)startTimer();
-  re();
+  reSoft();
 }
 function setExNote(day,ei,val){
   const w=wk(S.week);
